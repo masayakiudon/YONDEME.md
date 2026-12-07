@@ -28,3 +28,10 @@
 - **影響:** Chrome からのインストール URL はなく、Android 実機でのファイル選択など未検証。ローカル APK はこの作業環境内での受け渡しに限る。
 - **公開上の注意:** private repository の GitHub Pages は既定でインターネット公開。非公開 Pages には GitHub Enterprise Cloud が必要。
 - **次の手順:** Android 実機で APK のインストール、ファイル picker、読み込み、コピーを確認する。PWA を使う場合は非公開 HTTPS ホスティング先が別途必要。
+
+## P0-005: Android toolbar がステータスバーに重なる
+
+- **状態:** コード修正済み。端末上の表示確認待ち。
+- **証拠:** Android `MainActivity` は edge-to-edge 表示を有効にしているが、WebView にステータスバー / display cutout の上端 inset を適用していなかった。`WindowInsetsCompat` listener を追加し、arm64 Android release APK のビルドに成功した。
+- **影響:** 修正版を実機で確認するまでは、端末ごとのタップ可能領域とカメラ切り欠きへの対応を確認できていない。
+- **次の手順:** 修正版 APK をインストールし、時刻・カメラ切り欠きを避けてファイル名とメニューボタンが操作できることを確認する。
