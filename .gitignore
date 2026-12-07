@@ -13,3 +13,5 @@ src-tauri/target/
 /prompts/
 /implementation_memo.md
 /reference/
+/.android-sdk-local/
+/artifacts/
