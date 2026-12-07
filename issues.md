@@ -31,7 +31,7 @@
 
 ## P0-005: Android toolbar がステータスバーに重なる
 
-- **状態:** コード修正済み。端末上の表示確認待ち。
-- **証拠:** Android `MainActivity` は edge-to-edge 表示を有効にしているが、WebView にステータスバー / display cutout の上端 inset を適用していなかった。`WindowInsetsCompat` listener を追加し、arm64 Android release APK のビルドに成功した。
+- **状態:** コード修正済み。署名済みAPKを生成済み。端末上の表示確認待ち。
+- **証拠:** Android `MainActivity` は edge-to-edge 表示を有効にしているが、WebView にステータスバー / display cutout の上端 inset を適用していなかった。`WindowInsetsCompat` listener を追加し、arm64 Android release APK をビルド・署名し、`apksigner verify` と arm64-v8a ライブラリを確認した。旧テスト署名鍵のパスワードが取得できなかったため、新しいローカル鍵を使用。証明書が異なるので Preview 2 からの上書き更新はできない。
 - **影響:** 修正版を実機で確認するまでは、端末ごとのタップ可能領域とカメラ切り欠きへの対応を確認できていない。
-- **次の手順:** 修正版 APK をインストールし、時刻・カメラ切り欠きを避けてファイル名とメニューボタンが操作できることを確認する。
+- **次の手順:** Preview 2 が入っていればアンインストール後、`dist/Yomu-android-arm64-private-test.apk` をインストールし、時刻・カメラ切り欠きを避けてファイル名とメニューボタンが操作できることを確認する。

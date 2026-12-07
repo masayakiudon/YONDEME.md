@@ -21,7 +21,9 @@ Tauri 開発版は `npm run tauri dev` で起動します。Android/iOS を含�
 
 Android 向け PWA の静的ファイルは `npm run build:pages` で GitHub Pages の project path (`/Yomu-MarkdownViewer/`) 向けに生成します。HTTPS で公開後、Android Chrome で URL を開き、メニューから「アプリをインストール」または「ホーム画面に追加」を選ぶと利用できます。現在は非公開配布を優先し、GitHub Pages は公開していません。
 
-非公開の Android 配布用 APK (arm64-v8a、Android 7.0/API 24 以降) は `artifacts/Yomu-android-arm64-private-test.apk` です。APK を USB 等で端末へ移し、ファイルアプリから開いてインストールしてください。Android の設定で、そのファイルアプリに「不明なアプリのインストール」を許可する必要があります。インストール後は `.md` / `.markdown` をAndroidのファイルアプリから「Yomuで開く」操作で表示できます。APK は個人テスト用の鍵で署名しているため、更新版のインストールでは同じ署名鍵が必要です。この APK は今回の配布用に生成したローカル成果物で、Git 管理・GitHub Release には含めません。
+非公開の Android 配布用 APK (arm64-v8a、Android 7.0/API 24 以降) は `dist/Yomu-android-arm64-private-test.apk` です。APK を USB 等で端末へ移し、ファイルアプリから開いてインストールしてください。Android の設定で、そのファイルアプリに「不明なアプリのインストール」を許可する必要があります。インストール後は `.md` / `.markdown` をAndroidのファイルアプリから「Yomuで開く」操作で表示できます。
+
+このAPKはローカル専用の新しいテスト鍵で署名しています。GitHub の Preview 2 に添付したAPKとは署名が異なるため、Preview 2 がインストール済みの場合は先にアンインストールしてからこのAPKを入れてください。アンインストールでアプリ内データは削除されますが、端末内のMarkdownファイルは削除されません。APKと署名鍵はGit管理対象外で、このAPKはGitHub Releaseには未掲載です。
 
 Android のインストールと実機確認項目は [Android 配布・確認手順](docs/android-pwa-verification.md) を参照してください。
 
