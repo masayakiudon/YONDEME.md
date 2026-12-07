@@ -1,0 +1,83 @@
+<script lang="ts">
+  import MarkdownIt from 'markdown-it';
+  import taskLists from 'markdown-it-task-lists';
+  import DOMPurify from 'dompurify';
+
+  type Document = { id: string; name: string; text: string };
+  const parser = new MarkdownIt({ html: false, linkify: true, breaks: false }).use(taskLists, { enabled: false });
+  const sample = `# Markdown Viewer\n\n軽量で読みやすい **ドキュメントビューア** の Phase 0 PoC です。\n\n## 主な記法\n\n- 箇条書きとチェックリスト\n- インラインコード: \`npm run dev\`\n- [Markdown](https://commonmark.org/) リンク\n\n| 機能 | 状態 |\n| --- | --- |\n| Source / Preview | 試作中 |\n| 表の横スクロール | 対応 |\n\n\u0060\u0060\u0060ts\nconst viewer = "local-first";\n\u0060\u0060\u0060\n`;
+  let documents: Document[] = [{ id: crypto.randomUUID(), name: 'Welcome.md', text: sample }];
+  let activeId = documents[0].id;
+  let mode: 'preview' | 'source' = 'preview';
+  let notice = '';
+  let fileInput: HTMLInputElement;
+  $: active = documents.find((doc) => doc.id === activeId) ?? documents[0];
+  $: rendered = DOMPurify.sanitize(parser.render(active?.text ?? ''), { USE_PROFILES: { html: true } });
+
+  async function openFiles(files?: FileList | null) {
+    if (!files) return;
+    for (const file of Array.from(files)) {
+      const extension = file.name.split('.').pop()?.toLowerCase();
+      if (!['md', 'markdown', 'txt', 'json'].includes(extension ?? '')) continue;
+      const existing = documents.find((doc) => doc.name === file.name);
+      const doc = existing ?? { id: crypto.randomUUID(), name: file.name, text: await file.text() };
+      if (!existing) documents = [...documents, doc];
+      activeId = doc.id;
+      mode = extension === 'md' || extension === 'markdown' ? 'preview' : 'source';
+    }
+    if (!documents.length) notice = '対応するファイルを選択してください';
+    fileInput.value = '';
+  }
+
+  function closeDocument(id: string) {
+    documents = documents.filter((doc) => doc.id !== id);
+    if (activeId === id) activeId = documents.at(-1)?.id ?? '';
+  }
+
+  function selectDocument(id: string) {
+    activeId = id;
+    document.body.classList.remove('show-files');
+  }
+</script>
+
+<svelte:head><meta name="description" content="ローカル文書向け Markdown ビューア PoC" /></svelte:head>
+
+<div class="app-shell">
+  <aside class="sidebar" aria-label="開いているファイル">
+    <div class="sidebar-heading"><strong>Markdown Viewer</strong><span>{documents.length} files</span></div>
+    <button class="open-button" onclick={() => fileInput.click()}>ファイルを開く</button>
+    <input bind:this={fileInput} type="file" accept=".md,.markdown,.txt,.json" multiple hidden onchange={(event) => openFiles(event.currentTarget.files)} />
+    <nav class="file-list">
+      {#each documents as doc (doc.id)}
+        <div class:active={doc.id === activeId} class="file-row">
+          <button class="file-name" onclick={() => selectDocument(doc.id)}>{doc.name}</button>
+          <button class="close-button" aria-label="{doc.name} を閉じる" onclick={() => closeDocument(doc.id)}>×</button>
+        </div>
+      {/each}
+    </nav>
+  </aside>
+
+  <main class="workspace">
+    <header class="toolbar">
+      <button class="mobile-files" onclick={() => document.body.classList.toggle('show-files')} aria-label="ファイル一覧">☰</button>
+      <strong class="document-title">{active?.name ?? '文書を開いてください'}</strong>
+      <div class="toolbar-actions">
+        <button onclick={() => navigator.clipboard?.writeText(active?.text ?? '')}>原文をコピー</button>
+        <div class="segmented" aria-label="表示モード">
+          <button class:selected={mode === 'source'} onclick={() => (mode = 'source')}>Source</button>
+          <button class:selected={mode === 'preview'} onclick={() => (mode = 'preview')}>Preview</button>
+        </div>
+      </div>
+    </header>
+    {#if notice}<p class="notice" role="status">{notice}</p>{/if}
+    {#if active}
+      {#if mode === 'source'}
+        <textarea class="source-view" readonly value={active.text} aria-label="Markdown 原文"></textarea>
+      {:else}
+        <article class="document-view markdown-body">{@html rendered}</article>
+      {/if}
+    {:else}
+      <div class="empty-state"><h1>文書を開く</h1><p>Markdown、テキスト、JSON ファイルを選択してください。</p><button class="open-button" onclick={() => fileInput.click()}>ファイルを選ぶ</button></div>
+    {/if}
+  </main>
+</div>

@@ -1,0 +1,14 @@
+# Dependencies and generated build output
+node_modules/
+dist/
+.svelte-kit/
+coverage/
+src-tauri/target/
+
+# Local development files
+.DS_Store
+*.log
+
+# Private planning and handoff notes
+/prompts/
+/implementation_memo.md
