@@ -11,7 +11,12 @@
   type Document = { id: string; name: string; text: string };
   const parser = new MarkdownIt({ html: false, linkify: true, breaks: false }).use(taskLists, { enabled: false });
   const sample = `# Yomu\n\nローカル文書を軽快に読むための **Markdown ビューア** です。\n\n## 主な記法\n\n- 箇条書きとチェックリスト\n- インラインコード: \`npm run dev\`\n- [Markdown](https://commonmark.org/) リンク\n\n| 機能 | 状態 |\n| --- | --- |\n| Source / Preview | 試作中 |\n| 表の横スクロール | 対応 |\n\n\u0060\u0060\u0060ts\nconst viewer = "local-first";\n\u0060\u0060\u0060\n`;
-  let documents: Document[] = [{ id: crypto.randomUUID(), name: 'Welcome.md', text: sample }];
+  let documentIdSequence = 0;
+  function createDocumentId() {
+    return `document-${++documentIdSequence}`;
+  }
+
+  let documents: Document[] = [{ id: createDocumentId(), name: 'Welcome.md', text: sample }];
   let activeId = documents[0].id;
   let mode: 'preview' | 'source' = 'preview';
   let notice = '';
@@ -105,7 +110,7 @@
       const extension = file.name.split('.').pop()?.toLowerCase();
       if (!['md', 'markdown', 'txt', 'json'].includes(extension ?? '')) continue;
       const existing = documents.find((doc) => doc.name === file.name);
-      const doc = existing ?? { id: crypto.randomUUID(), name: file.name, text: file.text };
+      const doc = existing ?? { id: createDocumentId(), name: file.name, text: file.text };
       if (existing) {
         documents = documents.map((opened) => opened.id === existing.id ? { ...opened, text: file.text } : opened);
       } else {

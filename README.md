@@ -41,6 +41,8 @@ npm run preview:pwa -- --host 0.0.0.0 --port 4173
 
 Android Chromeで `http://<MacのLAN内IPアドレス>:4173` を開きます。MacのIPアドレスは「システム設定」→「Wi-Fi」→「詳細」→「TCP/IP」で確認できます。確認を終えたらサーバーを起動したターミナルで `Ctrl+C` を押して停止します。
 
+LANのHTTPプレビューが白画面になる場合は、最新コードで `npm run build:pwa` を実行してからプレビューサーバーを再起動してください。
+
 LAN内の通常のHTTPアドレスではPWAのインストールやService Workerによるオフライン動作は確認できません。これらも試すには、端末が信頼する証明書を使ったHTTPS配信が必要です。
 
 Android向けAPK (arm64-v8a、Android 7.0/API 24以降) は `dist/android/arm64/Yomu-android-arm64-private-test.apk` です。APKをUSB等で端末へ移し、ファイルアプリから開いてインストールしてください。Androidの設定で、そのファイルアプリに「不明なアプリのインストール」を許可する必要があります。APKとローカル署名鍵はGit管理・GitHub Release対象外です。GitHub Preview 2に添付した旧APKとは署名鍵が異なるため、旧APKを使っている場合は先にYomuをアンインストールしてから入れてください。

@@ -35,3 +35,10 @@
 - **証拠:** Android `MainActivity` は edge-to-edge 表示を有効にしているが、WebView 自身のpaddingではHTMLコンテンツの位置が変わらないことが実機フィードバックで分かった。`WindowInsetsCompat` listener の適用先をAndroid content rootに変更した。arm64 APKは同じローカルテスト鍵で再署名・検証済み。旧テスト署名鍵のパスワードが取得できなかったためPreview 2とは別の証明書を使用しており、Preview 2からの上書き更新はできない。
 - **影響:** 修正版を実機で確認するまでは、端末ごとのタップ可能領域とカメラ切り欠きへの対応を確認できていない。
 - **次の手順:** Preview 2 が入っていればアンインストール後、`dist/android/arm64/Yomu-android-arm64-private-test.apk` をインストールし、時刻・カメラ切り欠きを避けてファイル名とメニューボタンが操作できることを確認する。
+
+## P0-006: LAN HTTP preview が白画面になる
+
+- **状態:** コード修正済み。LAN端末での再確認待ち。
+- **証拠:** 文書IDを初期化時に `crypto.randomUUID()` で生成していた。このAPIはセキュアコンテキスト専用で、localhostでは利用できてもLAN IPのHTTPでは利用できず、Svelteの初期化時に例外となり画面全体が描画されない。IDはアプリのメモリー内だけで使うため、連番に変更した。
+- **影響:** 修正版のPWA buildを再生成するまでは、既存の配信物で白画面が続く。
+- **次の手順:** 最新コードで `npm run build:pwa` を実行してpreview serverを再起動し、Android ChromeからLAN IPのURLを開く。UIとファイル選択を確認する。HTTPSなしではPWA installとService Workerのオフライン動作は引き続き検証できない。

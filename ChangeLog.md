@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Respect Android status-bar and display-cutout insets on the content root so the document title and toolbar controls remain tappable.
+- Avoid a secure-context-only UUID API at startup so the app renders from a plain HTTP LAN preview.
 - Organize Web, PWA, and Android build outputs under platform-specific `dist/` directories and add a signed arm64 APK build command.
 - Add an installable arm64 Android APK to local `dist/`, signed with a replacement private-test key; existing Preview 2 installs must be removed before installing it.
 - Register Android Yomu for `.md` / `.markdown` VIEW intents and load shared `content://` documents on cold and warm launches.
