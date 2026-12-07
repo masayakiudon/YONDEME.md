@@ -12,3 +12,4 @@ src-tauri/target/
 # Private planning and handoff notes
 /prompts/
 /implementation_memo.md
+/reference/
