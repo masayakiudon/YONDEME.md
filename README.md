@@ -15,15 +15,35 @@ Tauri のアプリ識別子は既存インストールとの互換性を保つ�
 npm install
 npm run dev
 npm run build
+npm run build:pwa
 ```
 
 Tauri 開発版は `npm run tauri dev` で起動します。Android/iOS を含む各ターゲットの前提条件は [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) を参照してください。
 
-Android 向け PWA の静的ファイルは `npm run build:pages` で GitHub Pages の project path (`/Yomu-MarkdownViewer/`) 向けに生成します。HTTPS で公開後、Android Chrome で URL を開き、メニューから「アプリをインストール」または「ホーム画面に追加」を選ぶと利用できます。現在は非公開配布を優先し、GitHub Pages は公開していません。
+ビルド成果物は `dist/` の下に用途別に出力します。
 
-非公開の Android 配布用 APK (arm64-v8a、Android 7.0/API 24 以降) は `dist/Yomu-android-arm64-private-test.apk` です。APK を USB 等で端末へ移し、ファイルアプリから開いてインストールしてください。Android の設定で、そのファイルアプリに「不明なアプリのインストール」を許可する必要があります。インストール後は `.md` / `.markdown` をAndroidのファイルアプリから「Yomuで開く」操作で表示できます。
+- `npm run build`: 通常のWeb版を `dist/web/` に生成します。
+- `npm run build:pwa`: ドメイン直下に配信するPWAを `dist/pwa/root/` に生成します。
+- `npm run build:pages`: GitHub Pagesのproject path (`/Yomu-MarkdownViewer/`) 向けPWAを `dist/pwa/pages/` に生成します。
+- `npm run build:android:arm64`: arm64 APKをビルドして `dist/android/arm64/` に署名済みAPKを生成します。ローカルテスト署名鍵が必要です。
+- Windows、macOS、iOS向けの成果物は、それぞれ `dist/windows/`、`dist/macos/`、`dist/ios/` にまとめる予定です。
 
-このAPKはローカル専用の新しいテスト鍵で署名しています。GitHub の Preview 2 に添付したAPKとは署名が異なるため、Preview 2 がインストール済みの場合は先にアンインストールしてからこのAPKを入れてください。アンインストールでアプリ内データは削除されますが、端末内のMarkdownファイルは削除されません。APKと署名鍵はGit管理対象外で、このAPKはGitHub Releaseには未掲載です。
+現在 `npm run build:pwa` と `npm run build:pages` はHTTPS配信後にAndroid Chromeで開き、メニューの「アプリをインストール」または「ホーム画面に追加」で利用できます。PWAをAndroidファイルアプリから `.md` に関連付ける機能は使えないため、アプリ内の「ファイルを開く」から選択してください。非公開のHTTPS配信先は未設定で、GitHub Pagesも公開していません。
+
+### PWAをLAN内で確認する
+
+画面やファイル選択を試すだけなら、MacとAndroid端末を同じWi-Fiに接続して、次のコマンドでPWAの本番ビルドをHTTP配信できます。
+
+```sh
+npm run build:pwa
+npm run preview:pwa -- --host 0.0.0.0 --port 4173
+```
+
+Android Chromeで `http://<MacのLAN内IPアドレス>:4173` を開きます。MacのIPアドレスは「システム設定」→「Wi-Fi」→「詳細」→「TCP/IP」で確認できます。確認を終えたらサーバーを起動したターミナルで `Ctrl+C` を押して停止します。
+
+LAN内の通常のHTTPアドレスではPWAのインストールやService Workerによるオフライン動作は確認できません。これらも試すには、端末が信頼する証明書を使ったHTTPS配信が必要です。
+
+Android向けAPK (arm64-v8a、Android 7.0/API 24以降) は `dist/android/arm64/Yomu-android-arm64-private-test.apk` です。APKをUSB等で端末へ移し、ファイルアプリから開いてインストールしてください。Androidの設定で、そのファイルアプリに「不明なアプリのインストール」を許可する必要があります。APKとローカル署名鍵はGit管理・GitHub Release対象外です。GitHub Preview 2に添付した旧APKとは署名鍵が異なるため、旧APKを使っている場合は先にYomuをアンインストールしてから入れてください。
 
 Android のインストールと実機確認項目は [Android 配布・確認手順](docs/android-pwa-verification.md) を参照してください。
 

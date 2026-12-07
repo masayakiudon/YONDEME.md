@@ -5,9 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build --mode web",
+    "build:pwa": "vite build --mode pwa",
     "build:pages": "vite build --mode pages",
-    "preview": "vite preview",
+    "build:android:arm64": "tauri android build --apk --target aarch64 && node scripts/sign-android-apk.mjs",
+    "preview": "vite preview --outDir dist/web",
+    "preview:pwa": "vite preview --outDir dist/pwa/root",
+    "preview:pages": "vite preview --outDir dist/pwa/pages",
     "tauri": "tauri"
   },
   "dependencies": {

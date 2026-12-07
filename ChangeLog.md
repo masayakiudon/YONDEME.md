@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Respect Android status-bar and display-cutout insets on the content root so the document title and toolbar controls remain tappable.
+- Organize Web, PWA, and Android build outputs under platform-specific `dist/` directories and add a signed arm64 APK build command.
 - Add an installable arm64 Android APK to local `dist/`, signed with a replacement private-test key; existing Preview 2 installs must be removed before installing it.
 - Register Android Yomu for `.md` / `.markdown` VIEW intents and load shared `content://` documents on cold and warm launches.
 - Add a locally signed, arm64 Android release APK for private sideload testing and document its installation and verification steps. The APK and its signing key are excluded from Git.

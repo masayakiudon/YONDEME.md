@@ -4,12 +4,18 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(({ mode }) => {
   const base = mode === 'pages' ? '/Yomu-MarkdownViewer/' : '/';
+  const isPwa = mode === 'pwa' || mode === 'pages';
+  const outDir = mode === 'pwa'
+    ? 'dist/pwa/root'
+    : mode === 'pages'
+      ? 'dist/pwa/pages'
+      : 'dist/web';
 
   return {
     base,
     plugins: [
       svelte(),
-      VitePWA({
+      ...(isPwa ? [VitePWA({
         registerType: 'autoUpdate',
         includeAssets: ['icon-192.png', 'icon-512.png', 'icon.svg'],
         manifest: {
@@ -37,8 +43,9 @@ export default defineConfig(({ mode }) => {
             }
           }]
         }
-      })
+      })] : [])
     ],
+    build: { outDir },
     clearScreen: false,
     server: { port: 1420, strictPort: true }
   };

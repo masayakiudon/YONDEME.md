@@ -7,7 +7,7 @@
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
     "beforeBuildCommand": "npm run build",
-    "frontendDist": "../dist"
+    "frontendDist": "../dist/web"
   },
   "app": {
     "windows": [{ "title": "Yomu", "width": 1100, "height": 760, "minWidth": 360, "minHeight": 480 }],
