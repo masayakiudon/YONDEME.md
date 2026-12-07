@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Register Android Yomu for `.md` / `.markdown` VIEW intents and load shared `content://` documents on cold and warm launches.
 - Add a locally signed, arm64 Android release APK for private sideload testing and document its installation and verification steps. The APK and its signing key are excluded from Git.
 
 ## 0.1.0 - Phase 0 PoC

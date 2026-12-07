@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { isTauri } from '@tauri-apps/api/core';
+  import { invoke, isTauri } from '@tauri-apps/api/core';
+  import { listen } from '@tauri-apps/api/event';
   import { open } from '@tauri-apps/plugin-dialog';
   import { readTextFile } from '@tauri-apps/plugin-fs';
   import MarkdownIt from 'markdown-it';
@@ -23,10 +24,48 @@
     launchQueue?: { setConsumer(consumer: (params: { files: LaunchHandle[] }) => void): void };
   };
   onMount(() => {
+    if (isTauri()) {
+      let active = true;
+      let unlisten = () => {};
+      void listen<string[]>('files-opened', (event) => {
+        void openNativeFiles(event.payload);
+      }).then((stop) => {
+        if (active) unlisten = stop;
+        else stop();
+      });
+      void invoke<string[]>('opened_files')
+        .then(openNativeFiles)
+        .catch((error) => {
+          notice = `共有されたファイルを取得できませんでした: ${String(error)}`;
+        });
+      return () => {
+        active = false;
+        unlisten();
+      };
+    }
+
     (window as LaunchQueueWindow).launchQueue?.setConsumer(({ files }) => {
       void openFiles(files.map(async (handle) => handle.getFile()));
     });
   });
+
+  async function openNativeFiles(urls: string[]) {
+    const opened = await Promise.allSettled(urls.map(async (url) => {
+      const parsed = new URL(url);
+      if (parsed.protocol !== 'content:' && parsed.protocol !== 'file:') {
+        throw new Error('この形式のファイルURLは開けません');
+      }
+      const pathSegment = decodeURIComponent(parsed.pathname.split('/').pop() ?? '');
+      const name = /\.(md|markdown)$/i.test(pathSegment) ? pathSegment : 'Markdown.md';
+      return { name, text: await readTextFile(url) };
+    }));
+    const files = opened.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
+    if (files.length) addDocuments(files);
+    const failure = opened.find((result) => result.status === 'rejected');
+    if (failure?.status === 'rejected') {
+      notice = `共有されたファイルを開けませんでした: ${String(failure.reason)}`;
+    }
+  }
 
   async function openFiles(input?: FileList | File[] | Promise<File>[] | null) {
     if (input == null) return;
@@ -67,7 +106,11 @@
       if (!['md', 'markdown', 'txt', 'json'].includes(extension ?? '')) continue;
       const existing = documents.find((doc) => doc.name === file.name);
       const doc = existing ?? { id: crypto.randomUUID(), name: file.name, text: file.text };
-      if (!existing) documents = [...documents, doc];
+      if (existing) {
+        documents = documents.map((opened) => opened.id === existing.id ? { ...opened, text: file.text } : opened);
+      } else {
+        documents = [...documents, doc];
+      }
       activeId = doc.id;
       mode = extension === 'md' || extension === 'markdown' ? 'preview' : 'source';
       opened++;
