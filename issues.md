@@ -20,3 +20,11 @@
 - **証拠:** `npm audit` が Workbox build 依存経由の glob/minimatch に moderate 4件を報告。現行の許容範囲で修正する npm update はなく、force によるメジャー変更は採用していない。
 - **影響:** PWA build toolchain の開発時依存に脆弱性アドバイザリが残る。アプリの runtime dependencies ではない。
 - **次の手順:** Workbox/vite-plugin-pwa の修正版公開後に lockfile を更新し、audit を再確認する。メジャー上書きは互換性を検証してから判断する。
+
+## P0-004: Android PWA の HTTPS 配布先がない
+
+- **状態:** 公開方法の判断待ち
+- **証拠:** Android Chrome 向け 192/512px manifest icons と GitHub Pages project path 対応 build (`npm run build:pages`) を追加し、build と出力 manifest を確認した。GitHub Pages は未設定で、リポジトリは private。
+- **影響:** Android Chrome にインストールする HTTPS URL がなく、端末上での起動・ファイル選択は未確認。
+- **公開上の注意:** private repository の GitHub Pages は既定でインターネット公開。非公開 Pages には GitHub Enterprise Cloud が必要。
+- **次の手順:** ユーザーが公開 URL を承認した場合に Pages/HTTPS 配布を設定する。公開不可なら、Android SDK/NDK を整えて Tauri APK をビルドする。

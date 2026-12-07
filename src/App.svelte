@@ -36,6 +36,7 @@
   }
 
   async function chooseFiles() {
+    document.body.classList.remove('show-files');
     if (!isTauri()) {
       fileInput.click();
       return;

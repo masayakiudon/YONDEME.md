@@ -8,3 +8,4 @@
 - Web/PWA のファイル picker、PWA file handler 宣言、コピー結果通知を追加。
 - Tauri のネイティブファイル picker と読み取り権限を追加。
 - Web/PWA build と macOS Tauri app のビルド・基本操作を確認。
+- Android PWA 用 192/512px アイコン、モバイルファイル選択後のメニュー復帰、Pages 配下の build 設定を追加。
