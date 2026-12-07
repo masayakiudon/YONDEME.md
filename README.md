@@ -21,4 +21,4 @@ Tauri 開発版は `npm run tauri dev` で起動します。Android/iOS を含�
 
 複数の `.md` / `.markdown` / `.txt` / `.json` ファイルを読み取り専用で開き、Markdown の Source / Preview を切り替えます。プレビューは HTML を無効にした markdown-it の出力を DOMPurify でサニタイズします。Web/PWA と Tauri は同じ Svelte UI を使います。
 
-現時点でOSのファイル関連付け、Android Content URI、File Handling API、ファイルシステムハンドルの永続化は未実装です。
+Web/PWA ではファイル picker と PWA manifest の File Handling 宣言を用います。macOS Chrome でインストール、オフライン起動、picker からの読込、コピーを手動確認しました。OS の Open With に PWA が候補表示されますが、関連付け起動からファイルがアプリに渡ることは未確認です。Tauri macOS はネイティブ picker とテキスト読込を確認しました。Android Content URI、iOS、Windows は未検証です。詳細は [互換性メモ](docs/platform-compatibility.md) と [課題](issues.md) を参照してください。

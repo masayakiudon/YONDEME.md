@@ -1,15 +1,22 @@
 # Issues
 
-## P0-001: 開発環境でビルドを検証できない
+## P0-001: 開発ツールチェーンの再現性
+
+- **状態:** 部分解決
+- **証拠:** Node.js v26.14.0 と Rust stable v1.100.1 を `/private/tmp/markdown-viewer-toolchain` に一時配置し、依存復元、Web build、macOS Tauri app build と手動起動を確認した。システム PATH や既存ツールは変更していない。
+- **影響:** 検証は一時ツールチェーンに依存し、クリーン環境での再現手順はまだ整備していない。Tauri build の DMG bundle phase は完了せず停止したが、`.app` は生成・起動できた。
+- **次の手順:** プロジェクトの開発環境セットアップ手順を別途定め、クリーンな環境で追試する。
+
+## P0-002: PWA ファイル関連付けからの起動受け渡し
+
+- **状態:** 部分解決
+- **証拠:** macOS Chrome で PWA インストール、オフライン起動、`<input type="file">` による README 読込、クリップボードコピーを確認。Finder の Open With に PWA が表示されたが、選択後にファイルが PWA へ渡ったことは確認できなかった。`file_handlers` と `launchQueue` consumer は実装済み。
+- **影響:** OS からのファイル関連付け起動、および相対画像解決は未確認。ブラウザー/OSにより File Handling 対応が異なる。
+- **次の手順:** 対象 Chrome/macOS のインストール手順と登録状態を確認し、Open With 起動時に consumer が受け取るファイルを検証する。Safari/WebKit と Android も別途確認する。
+
+## P0-003: npm 依存監査で moderate advisory が残る
 
 - **状態:** 未解決
-- **証拠:** `node`、`npm`、`cargo`、`rustc` が PATH 上に存在しない。
-- **影響:** Web/PWA と Tauri の依存復元・ビルド、および動作確認ができていない。
-- **次の手順:** Node.js LTS と Rust を利用可能にし、README の手順で Web build と desktop Tauri build を実行する。Android/iOS は別途 SDK/Xcode 条件を整えて検証する。
-
-## P0-002: ブラウザー/PWA のファイル機能差を実測していない
-
-- **状態:** 未解決
-- **証拠:** 現 PoC は `<input type="file">` のみ。File Handling API と File System Access API の実装はない。
-- **影響:** PWA の起動回数や既存ファイルの再オープン、相対画像解決が未評価。
-- **次の手順:** Chromium 系と Safari/WebKit の対象環境で File Handling、picker、offline 起動を調べ、操作手順と代替策を記録する。
+- **証拠:** `npm audit` が Workbox build 依存経由の glob/minimatch に moderate 4件を報告。現行の許容範囲で修正する npm update はなく、force によるメジャー変更は採用していない。
+- **影響:** PWA build toolchain の開発時依存に脆弱性アドバイザリが残る。アプリの runtime dependencies ではない。
+- **次の手順:** Workbox/vite-plugin-pwa の修正版公開後に lockfile を更新し、audit を再確認する。メジャー上書きは互換性を検証してから判断する。

@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
+  import { isTauri } from '@tauri-apps/api/core';
+  import { open } from '@tauri-apps/plugin-dialog';
+  import { readTextFile } from '@tauri-apps/plugin-fs';
   import MarkdownIt from 'markdown-it';
   import taskLists from 'markdown-it-task-lists';
   import DOMPurify from 'dompurify';
@@ -14,19 +18,69 @@
   $: active = documents.find((doc) => doc.id === activeId) ?? documents[0];
   $: rendered = DOMPurify.sanitize(parser.render(active?.text ?? ''), { USE_PROFILES: { html: true } });
 
-  async function openFiles(files?: FileList | null) {
-    if (!files) return;
-    for (const file of Array.from(files)) {
+  type LaunchHandle = { getFile(): Promise<File> };
+  type LaunchQueueWindow = Window & {
+    launchQueue?: { setConsumer(consumer: (params: { files: LaunchHandle[] }) => void): void };
+  };
+  onMount(() => {
+    (window as LaunchQueueWindow).launchQueue?.setConsumer(({ files }) => {
+      void openFiles(files.map(async (handle) => handle.getFile()));
+    });
+  });
+
+  async function openFiles(input?: FileList | File[] | Promise<File>[] | null) {
+    if (input == null) return;
+    const files = await Promise.all(Array.from(input));
+    addDocuments(await Promise.all(files.map(async (file) => ({ name: file.name, text: await file.text() }))));
+    fileInput.value = '';
+  }
+
+  async function chooseFiles() {
+    if (!isTauri()) {
+      fileInput.click();
+      return;
+    }
+    try {
+      const selected = await open({
+        multiple: true,
+        directory: false,
+        filters: [{ name: 'Documents', extensions: ['md', 'markdown', 'txt', 'json'] }]
+      });
+      if (!selected) return;
+      const paths = Array.isArray(selected) ? selected : [selected];
+      const loaded = await Promise.all(paths.map(async (path) => ({
+        name: path.split(/[\\/]/).pop() || 'Document',
+        text: await readTextFile(path)
+      })));
+      addDocuments(loaded);
+    } catch (error) {
+      notice = `ファイルを開けませんでした: ${String(error)}`;
+    }
+  }
+
+  function addDocuments(files: Array<{ name: string; text: string }>) {
+    let opened = 0;
+    notice = '';
+    for (const file of files) {
       const extension = file.name.split('.').pop()?.toLowerCase();
       if (!['md', 'markdown', 'txt', 'json'].includes(extension ?? '')) continue;
       const existing = documents.find((doc) => doc.name === file.name);
-      const doc = existing ?? { id: crypto.randomUUID(), name: file.name, text: await file.text() };
+      const doc = existing ?? { id: crypto.randomUUID(), name: file.name, text: file.text };
       if (!existing) documents = [...documents, doc];
       activeId = doc.id;
       mode = extension === 'md' || extension === 'markdown' ? 'preview' : 'source';
+      opened++;
     }
-    if (!documents.length) notice = '対応するファイルを選択してください';
-    fileInput.value = '';
+    if (!opened && files.length) notice = '対応しているのは .md、.markdown、.txt、.json です';
+  }
+
+  async function copySource() {
+    try {
+      await navigator.clipboard.writeText(active?.text ?? '');
+      notice = 'Markdown 原文をコピーしました';
+    } catch (error) {
+      notice = `コピーできませんでした: ${String(error)}`;
+    }
   }
 
   function closeDocument(id: string) {
@@ -45,7 +99,7 @@
 <div class="app-shell">
   <aside class="sidebar" aria-label="開いているファイル">
     <div class="sidebar-heading"><strong>Markdown Viewer</strong><span>{documents.length} files</span></div>
-    <button class="open-button" onclick={() => fileInput.click()}>ファイルを開く</button>
+    <button class="open-button" onclick={chooseFiles}>ファイルを開く</button>
     <input bind:this={fileInput} type="file" accept=".md,.markdown,.txt,.json" multiple hidden onchange={(event) => openFiles(event.currentTarget.files)} />
     <nav class="file-list">
       {#each documents as doc (doc.id)}
@@ -62,7 +116,7 @@
       <button class="mobile-files" onclick={() => document.body.classList.toggle('show-files')} aria-label="ファイル一覧">☰</button>
       <strong class="document-title">{active?.name ?? '文書を開いてください'}</strong>
       <div class="toolbar-actions">
-        <button onclick={() => navigator.clipboard?.writeText(active?.text ?? '')}>原文をコピー</button>
+        <button onclick={copySource}>原文をコピー</button>
         <div class="segmented" aria-label="表示モード">
           <button class:selected={mode === 'source'} onclick={() => (mode = 'source')}>Source</button>
           <button class:selected={mode === 'preview'} onclick={() => (mode = 'preview')}>Preview</button>
@@ -77,7 +131,7 @@
         <article class="document-view markdown-body">{@html rendered}</article>
       {/if}
     {:else}
-      <div class="empty-state"><h1>文書を開く</h1><p>Markdown、テキスト、JSON ファイルを選択してください。</p><button class="open-button" onclick={() => fileInput.click()}>ファイルを選ぶ</button></div>
+      <div class="empty-state"><h1>文書を開く</h1><p>Markdown、テキスト、JSON ファイルを選択してください。</p><button class="open-button" onclick={chooseFiles}>ファイルを選ぶ</button></div>
     {/if}
   </main>
 </div>

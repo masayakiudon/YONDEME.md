@@ -16,7 +16,15 @@ export default defineConfig({
         start_url: '/',
         theme_color: '#faf8f7',
         background_color: '#faf8f7',
-        icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }]
+        icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
+        file_handlers: [{
+          action: '/',
+          accept: {
+            'text/markdown': ['.md', '.markdown'],
+            'text/plain': ['.txt'],
+            'application/json': ['.json']
+          }
+        }]
       }
     })
   ],
