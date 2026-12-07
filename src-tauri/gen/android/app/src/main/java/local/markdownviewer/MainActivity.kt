@@ -15,13 +15,14 @@ class MainActivity : TauriActivity() {
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
 
-    ViewCompat.setOnApplyWindowInsetsListener(webView) { view, windowInsets ->
+    val contentView = findViewById<android.view.View>(android.R.id.content)
+    ViewCompat.setOnApplyWindowInsetsListener(contentView) { view, windowInsets ->
       val safeTop = windowInsets.getInsets(
         WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()
       ).top
       view.setPadding(view.paddingLeft, safeTop, view.paddingRight, view.paddingBottom)
       windowInsets
     }
-    ViewCompat.requestApplyInsets(webView)
+    ViewCompat.requestApplyInsets(contentView)
   }
 }
