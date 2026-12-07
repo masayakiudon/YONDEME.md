@@ -1,6 +1,8 @@
-# Markdown Viewer
+# Yomu
 
 ローカル文書を軽快に読むためのクロスプラットフォーム Markdown ビューアです。現在は Phase 0 の技術検証用 PoC です。
+
+Tauri のアプリ識別子は既存インストールとの互換性を保つため `local.markdownviewer` を維持しています。画面・配布上の正式名称は Yomu です。
 
 ## 開発環境
 
@@ -18,6 +20,8 @@ npm run build
 Tauri 開発版は `npm run tauri dev` で起動します。Android/iOS を含む各ターゲットの前提条件は [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) を参照してください。
 
 Android 向け PWA の静的ファイルは `npm run build:pages` で GitHub Pages の project path (`/Yomu-MarkdownViewer/`) 向けに生成します。HTTPS で公開後、Android Chrome で URL を開き、メニューから「アプリをインストール」または「ホーム画面に追加」を選ぶと利用できます。現在は Pages 未設定のため、インストール用 URL はまだありません。
+
+Android 実機での操作確認項目は [PWA 確認手順](docs/android-pwa-verification.md) を参照してください。
 
 ## PoC の範囲
 

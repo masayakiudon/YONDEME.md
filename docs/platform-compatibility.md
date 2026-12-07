@@ -6,7 +6,7 @@
 |---|---|---|---|---|
 | Desktop Web | 可能 | `<input type=file>` で開くことを Chrome で確認 | インストール PWA が Finder の「このアプリケーションで開く」に表示。起動時のファイル受け渡しは未確認 | picker 実測、関連付け部分確認 |
 | macOS Chrome PWA | 可能 | `<input>` で README を開き、オフラインでも動作 | manifest に `file_handlers`、アプリに `launchQueue` consumer を実装。Finder からの引き渡しは未確認 | インストール・オフライン・選択・コピー確認 |
-| Android Web/PWA | 可能 | `<input type=file>` を使用 | installability 用アイコンと GitHub Pages path 対応 build を追加 | build のみ確認。HTTPS 配布 URL がなく端末未検証 |
+| Android Web/PWA (Yomu) | 可能 | `<input type=file>` を使用 | installability 用アイコンと GitHub Pages path 対応 build を追加 | build のみ確認。HTTPS 配布 URL がなく端末未検証 |
 | macOS Tauri | 可能 | dialog + fs plugin で選択・テキスト読込を確認 | 該当せず | release app 起動、README 読込・コピー確認 |
 | Windows Tauri | 可能 | Tauri プラグイン等で権限を設計 | 該当せず | 未検証 |
 | Android Tauri | 可能 | Content URI/SAF の実装・権限を別途検証 | 該当せず | 未検証 |

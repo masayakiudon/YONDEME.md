@@ -9,7 +9,7 @@
 
   type Document = { id: string; name: string; text: string };
   const parser = new MarkdownIt({ html: false, linkify: true, breaks: false }).use(taskLists, { enabled: false });
-  const sample = `# Markdown Viewer\n\n軽量で読みやすい **ドキュメントビューア** の Phase 0 PoC です。\n\n## 主な記法\n\n- 箇条書きとチェックリスト\n- インラインコード: \`npm run dev\`\n- [Markdown](https://commonmark.org/) リンク\n\n| 機能 | 状態 |\n| --- | --- |\n| Source / Preview | 試作中 |\n| 表の横スクロール | 対応 |\n\n\u0060\u0060\u0060ts\nconst viewer = "local-first";\n\u0060\u0060\u0060\n`;
+  const sample = `# Yomu\n\nローカル文書を軽快に読むための **Markdown ビューア** です。\n\n## 主な記法\n\n- 箇条書きとチェックリスト\n- インラインコード: \`npm run dev\`\n- [Markdown](https://commonmark.org/) リンク\n\n| 機能 | 状態 |\n| --- | --- |\n| Source / Preview | 試作中 |\n| 表の横スクロール | 対応 |\n\n\u0060\u0060\u0060ts\nconst viewer = "local-first";\n\u0060\u0060\u0060\n`;
   let documents: Document[] = [{ id: crypto.randomUUID(), name: 'Welcome.md', text: sample }];
   let activeId = documents[0].id;
   let mode: 'preview' | 'source' = 'preview';
@@ -99,7 +99,7 @@
 
 <div class="app-shell">
   <aside class="sidebar" aria-label="開いているファイル">
-    <div class="sidebar-heading"><strong>Markdown Viewer</strong><span>{documents.length} files</span></div>
+    <div class="sidebar-heading"><strong>Yomu</strong><span>{documents.length} files</span></div>
     <button class="open-button" onclick={chooseFiles}>ファイルを開く</button>
     <input bind:this={fileInput} type="file" accept=".md,.markdown,.txt,.json" multiple hidden onchange={(event) => openFiles(event.currentTarget.files)} />
     <nav class="file-list">

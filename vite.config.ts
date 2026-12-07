@@ -11,10 +11,12 @@ export default defineConfig(({ mode }) => {
       svelte(),
       VitePWA({
         registerType: 'autoUpdate',
+        includeAssets: ['icon-192.png', 'icon-512.png', 'icon.svg'],
         manifest: {
-          name: 'Markdown Viewer',
-          short_name: 'Markdown',
-          description: 'A lightweight local-first document viewer',
+          id: base,
+          name: 'Yomu',
+          short_name: 'Yomu',
+          description: 'ローカル文書を読むための軽量ビューア',
           lang: 'ja',
           display: 'standalone',
           start_url: base,
