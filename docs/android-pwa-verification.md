@@ -2,12 +2,12 @@
 
 ## APK の非公開配布
 
-- 配布 APK: `dist/android/arm64/Yomu-android-arm64-private-test.apk` (約14 MB)
+- 配布 APK: `dist/android/arm64/Yomu-android-arm64-private-test_v0.1.0.apk` (約14 MB)
 - 対象: arm64-v8a、Android 7.0/API 24 以降
 - USB ケーブル等で APK を Android 端末へ転送し、端末のファイルアプリから APK を開く。
 - 初回のみ、画面の案内に従って APK を開いたファイルアプリに「不明なアプリのインストール」を許可し、インストールを続行する。
 - このAPKはローカルのテスト用署名鍵で署名している。将来の上書き更新には同じ鍵が必要。署名鍵は配布物や Git に含めない。
-- コマンドラインでの確認には Android SDK の `adb install -r dist/android/arm64/Yomu-android-arm64-private-test.apk` を使う。
+- コマンドラインでの確認には Android SDK の `adb install -r dist/android/arm64/Yomu-android-arm64-private-test_v0.1.0.apk` を使う。
 
 GitHub Pages は設定していないため、PWAをインストールする公開URLはありません。APKとテスト署名鍵はGit管理・GitHub Release対象外です。Preview 2に添付した旧APKとは署名鍵が異なるため、そのAPKが入っている端末には上書きインストールできません。現在の `dist/android/arm64/` APKと同じ鍵でビルドしたAPK同士は上書き更新できます。
 

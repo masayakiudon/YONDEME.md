@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, renameSync, rmSync, statSync, readFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, readFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
@@ -13,6 +13,8 @@ const apksigner = join(buildTools, versions[0], process.platform === 'win32' ? '
 const input = resolve(root, 'src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk');
 const outputDir = resolve(root, 'dist/android/arm64');
 const output = join(outputDir, 'Yomu-android-arm64-private-test.apk');
+const appVersion = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')).version;
+const versionedOutput = join(outputDir, `Yomu-android-arm64-private-test_v${appVersion}.apk`);
 const temporaryOutput = join(outputDir, '.Yomu-android-arm64-private-test.tmp.apk');
 const keyStore = resolve(root, '.android-sdk-local/keystore/yomu-private-test-v2.jks');
 const passwordPath = resolve(root, '.android-sdk-local/keystore/yomu-private-test-v2.password');
@@ -62,7 +64,14 @@ try {
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
+  copyFileSync(output, versionedOutput);
+  try {
+    copyFileSync(`${output}.idsig`, `${versionedOutput}.idsig`);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
   console.log(`Signed and verified APK: ${output}`);
+  console.log(`Versioned APK: ${versionedOutput}`);
 } finally {
   delete env.YOMU_SIGNING_PASSWORD;
   rmSync(temporaryOutput, { force: true });
