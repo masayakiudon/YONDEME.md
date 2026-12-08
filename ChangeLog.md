@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix Android's in-app file picker handling for extension-filter limitations and opaque `content://` document IDs; report partial read failures without discarding successfully opened files.
 - Add subtle rules under level-one and level-two Markdown headings and selectable red, blue, green, neutral, and amber color palettes.
 - Explain that installing the PWA from a LAN HTTP address requires trusted HTTPS; HTTP LAN remains suitable for previewing the page.
 - Build a macOS Apple Silicon app bundle into `dist/macos/apple-silicon/`.

@@ -16,7 +16,7 @@ GitHub Pages は設定していないため、PWAをインストールする公�
 端末名と Android バージョンを記録し、実測結果を記入するまでは成功扱いにしないでください。
 
 1. インストール後、ホーム画面またはアプリ一覧から起動し、Yomu の画面が表示される。
-2. 「ファイルを開く」から端末のファイル選択画面を開き、`.md`、`.markdown`、`.txt`、`.json` を1つずつ選ぶ。Markdown は Preview、テキストと JSON は Source で表示される。
+2. 「ファイルを開く」から端末のファイル選択画面を開き、`.md`、`.markdown`、`.txt`、`.json` を1つずつ選ぶ。Android の picker は拡張子で絞り込めないため一覧に他の形式も表示される。Markdown は Preview、テキストと JSON は Source で表示される。
 3. Source / Preview を切り替え、本文の文字列選択、Android の選択メニューによるコピー、アプリの「原文をコピー」を確認する。
 4. 横長の表を含む Markdown を開き、表の領域内で横スクロールでき、ページ全体が横にはみ出さない。
 5. 2ファイル以上を開き、ファイル一覧から切り替え、個別に閉じる。ファイル選択から戻った後に本文が表示され、サイドメニューが閉じる。
@@ -32,6 +32,7 @@ GitHub Pages は設定していないため、PWAをインストールする公�
 | `.md` / `.markdown` の関連付け | エミュレーターで確認 | Android Resolver が Markdown の VIEW を Yomu に解決。`.txt` と PDF では Yomu が候補にならない |
 | Cold start のファイル受け渡し | エミュレーターで成功 | Downloads の `content://` URI を ACTION_VIEW で開き、本文を Preview 表示 |
 | 起動中のファイル受け渡し | エミュレーターで成功 | 同じ content URI の内容を変更して再度 ACTION_VIEW。起動中のYomu画面が更新 |
+| アプリ内ファイル picker | 修正版APKで確認待ち | Android picker の拡張子フィルターを外し、opaque な `content://` ID でも選択文書を開くよう修正 |
 | Android ファイルアプリの画面操作 | 実機未確認 | Resolver と ACTION_VIEW を adb で検証 |
 | 4形式のファイル選択 | 未実施 | |
 | Source / Preview | 未実施 | |

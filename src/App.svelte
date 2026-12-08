@@ -163,21 +163,51 @@
       return;
     }
     try {
+      const isAndroidTauri = /Android/i.test(navigator.userAgent);
       const selected = await open({
         multiple: true,
         directory: false,
-        filters: [{ name: 'Documents', extensions: ['md', 'markdown', 'txt', 'json'] }]
+        // Android's document picker cannot filter by file extension reliably.
+        filters: isAndroidTauri ? [] : [{ name: 'Documents', extensions: ['md', 'markdown', 'txt', 'json'] }]
       });
       if (!selected) return;
       const paths = Array.isArray(selected) ? selected : [selected];
-      const loaded = await Promise.all(paths.map(async (path) => ({
-        name: path.split(/[\\/]/).pop() || 'Document',
+      const results = await Promise.allSettled(paths.map(async (path) => ({
+        name: nativeFileName(path),
         text: await readTextFile(path)
       })));
-      addDocuments(loaded);
+      const loaded = results.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
+      if (loaded.length) addDocuments(loaded);
+      const failure = results.find((result) => result.status === 'rejected');
+      if (failure?.status === 'rejected') {
+        notice = loaded.length
+          ? `一部のファイルを開けませんでした: ${String(failure.reason)}`
+          : `ファイルを開けませんでした: ${String(failure.reason)}`;
+      }
     } catch (error) {
       notice = `ファイルを開けませんでした: ${String(error)}`;
     }
+  }
+
+  function nativeFileName(path: string) {
+    let candidate = path.split(/[\\/]/).pop() ?? '';
+    try {
+      const uri = new URL(path);
+      const decodedPath = decodeURIComponent(uri.pathname);
+      candidate = decodedPath.split('/').filter(Boolean).pop() ?? candidate;
+    } catch {
+      try {
+        candidate = decodeURIComponent(candidate);
+      } catch {
+        // Keep the original final path segment if it is not URI-encoded.
+      }
+    }
+
+    // Some Android providers expose an opaque document ID instead of a filename.
+    // These documents are opened as Markdown because the picker is used for reading.
+    if (/\.(md|markdown|txt|json)$/i.test(candidate)) return candidate;
+    if (path.startsWith('content://') && !/\.[a-z0-9]{1,8}$/i.test(candidate)) return 'Markdown.md';
+    return candidate || 'Document';
   }
 
   function addDocuments(files: Array<{ name: string; text: string }>) {
