@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add subtle rules under level-one and level-two Markdown headings and selectable red, blue, green, neutral, and amber color palettes.
+- Explain that installing the PWA from a LAN HTTP address requires trusted HTTPS; HTTP LAN remains suitable for previewing the page.
+- Build a macOS Apple Silicon app bundle into `dist/macos/apple-silicon/`.
 - Respect Android status-bar and display-cutout insets on the content root so the document title and toolbar controls remain tappable.
 - Avoid a secure-context-only UUID API at startup so the app renders from a plain HTTP LAN preview.
 - Organize Web, PWA, and Android build outputs under platform-specific `dist/` directories and add a signed arm64 APK build command.

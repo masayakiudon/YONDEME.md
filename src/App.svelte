@@ -9,8 +9,68 @@
   import DOMPurify from 'dompurify';
 
   type Document = { id: string; name: string; text: string };
+  type Palette = {
+    id: string;
+    name: string;
+    swatches: string[];
+    variables: Record<string, string>;
+  };
+
   const parser = new MarkdownIt({ html: false, linkify: true, breaks: false }).use(taskLists, { enabled: false });
   const sample = `# Yomu\n\nローカル文書を軽快に読むための **Markdown ビューア** です。\n\n## 主な記法\n\n- 箇条書きとチェックリスト\n- インラインコード: \`npm run dev\`\n- [Markdown](https://commonmark.org/) リンク\n\n| 機能 | 状態 |\n| --- | --- |\n| Source / Preview | 試作中 |\n| 表の横スクロール | 対応 |\n\n\u0060\u0060\u0060ts\nconst viewer = "local-first";\n\u0060\u0060\u0060\n`;
+  const palettes: Palette[] = [
+    {
+      id: 'red',
+      name: '赤系（デフォルト）',
+      swatches: ['#82393f', '#a94b52', '#ca777c', '#e3b6b7', '#f4e8e5', '#fbf7f6'],
+      variables: {
+        '--page': '#faf8f7', '--surface': '#ffffff', '--sidebar': '#f5f2f0', '--text': '#262322',
+        '--line': '#e5dedb', '--heading-rule': '#d8cdcc', '--muted': '#756d69',
+        '--accent': '#a94b52', '--accent-strong': '#82393f', '--accent-soft': '#f4e8e5', '--accent-tint': '#e9e1de'
+      }
+    },
+    {
+      id: 'blue',
+      name: '青系',
+      swatches: ['#315985', '#4778b5', '#789dcb', '#afc5e0', '#e5edf7', '#f6f9fc'],
+      variables: {
+        '--page': '#f8fafc', '--surface': '#ffffff', '--sidebar': '#f1f5f9', '--text': '#222831',
+        '--line': '#dce3eb', '--heading-rule': '#ccd7e4', '--muted': '#687587',
+        '--accent': '#4778b5', '--accent-strong': '#315985', '--accent-soft': '#e5edf7', '--accent-tint': '#dce7f3'
+      }
+    },
+    {
+      id: 'green',
+      name: '緑系',
+      swatches: ['#37664d', '#4d8b66', '#79aa8b', '#b1cdbb', '#e5f0e8', '#f7fbf8'],
+      variables: {
+        '--page': '#f8fbf8', '--surface': '#ffffff', '--sidebar': '#f0f5f1', '--text': '#252a26',
+        '--line': '#dce5de', '--heading-rule': '#cddbd1', '--muted': '#6d786f',
+        '--accent': '#4d8b66', '--accent-strong': '#37664d', '--accent-soft': '#e5f0e8', '--accent-tint': '#dce9df'
+      }
+    },
+    {
+      id: 'neutral',
+      name: '無彩色',
+      swatches: ['#4f565b', '#717a80', '#969da1', '#bfc4c7', '#e9ebec', '#f8f9f9'],
+      variables: {
+        '--page': '#fafafa', '--surface': '#ffffff', '--sidebar': '#f3f4f4', '--text': '#292b2d',
+        '--line': '#e1e3e4', '--heading-rule': '#d4d7d9', '--muted': '#74797c',
+        '--accent': '#717a80', '--accent-strong': '#4f565b', '--accent-soft': '#eceeef', '--accent-tint': '#e1e4e6'
+      }
+    },
+    {
+      id: 'amber',
+      name: '橙系',
+      swatches: ['#8c4c1b', '#bd6a2b', '#d99155', '#e9bb95', '#f5e9dc', '#fcf8f3'],
+      variables: {
+        '--page': '#fcfaf7', '--surface': '#ffffff', '--sidebar': '#f7f2eb', '--text': '#2b2825',
+        '--line': '#e8dfd5', '--heading-rule': '#dfd0bf', '--muted': '#7d7165',
+        '--accent': '#bd6a2b', '--accent-strong': '#8c4c1b', '--accent-soft': '#f5e9dc', '--accent-tint': '#efe0cf'
+      }
+    }
+  ];
+
   let documentIdSequence = 0;
   function createDocumentId() {
     return `document-${++documentIdSequence}`;
@@ -19,16 +79,33 @@
   let documents: Document[] = [{ id: createDocumentId(), name: 'Welcome.md', text: sample }];
   let activeId = documents[0].id;
   let mode: 'preview' | 'source' = 'preview';
+  let selectedPaletteId = 'red';
+  let settingsOpen = false;
   let notice = '';
   let fileInput: HTMLInputElement;
   $: active = documents.find((doc) => doc.id === activeId) ?? documents[0];
+  $: selectedPalette = palettes.find((palette) => palette.id === selectedPaletteId) ?? palettes[0];
   $: rendered = DOMPurify.sanitize(parser.render(active?.text ?? ''), { USE_PROFILES: { html: true } });
+  $: if (typeof document !== 'undefined' && selectedPalette) {
+    for (const [variable, value] of Object.entries(selectedPalette.variables)) {
+      document.documentElement.style.setProperty(variable, value);
+    }
+  }
 
   type LaunchHandle = { getFile(): Promise<File> };
   type LaunchQueueWindow = Window & {
     launchQueue?: { setConsumer(consumer: (params: { files: LaunchHandle[] }) => void): void };
   };
   onMount(() => {
+    try {
+      const storedPalette = localStorage.getItem('yomu-color-palette');
+      if (storedPalette && palettes.some((palette) => palette.id === storedPalette)) {
+        selectedPaletteId = storedPalette;
+      }
+    } catch {
+      // Keep the default palette when storage is unavailable.
+    }
+
     if (isTauri()) {
       let active = true;
       let unlisten = () => {};
@@ -141,6 +218,16 @@
     activeId = id;
     document.body.classList.remove('show-files');
   }
+
+  function selectPalette(id: string) {
+    selectedPaletteId = id;
+    settingsOpen = false;
+    try {
+      localStorage.setItem('yomu-color-palette', id);
+    } catch {
+      // Apply the palette for this session even when storage is unavailable.
+    }
+  }
 </script>
 
 <svelte:head><meta name="description" content="ローカル文書向け Markdown ビューア PoC" /></svelte:head>
@@ -169,6 +256,38 @@
         <div class="segmented" aria-label="表示モード">
           <button class:selected={mode === 'source'} onclick={() => (mode = 'source')}>Source</button>
           <button class:selected={mode === 'preview'} onclick={() => (mode = 'preview')}>Preview</button>
+        </div>
+        <div class="settings-wrap">
+          <button class="settings-toggle" aria-expanded={settingsOpen} onclick={() => (settingsOpen = !settingsOpen)}>
+            <span aria-hidden="true">⚙</span> 設定
+          </button>
+          {#if settingsOpen}
+            <button class="settings-scrim" aria-label="設定を閉じる" onclick={() => (settingsOpen = false)}></button>
+            <section class="palette-menu" aria-label="配色設定">
+              <div class="palette-menu-heading">
+                <div><strong>配色プリセット</strong><small>アプリ全体の色を選択</small></div>
+                <button class="palette-close" aria-label="閉じる" onclick={() => (settingsOpen = false)}>×</button>
+              </div>
+              <div class="palette-options">
+                {#each palettes as palette (palette.id)}
+                  <button
+                    class="palette-choice"
+                    class:selected={selectedPaletteId === palette.id}
+                    aria-pressed={selectedPaletteId === palette.id}
+                    onclick={() => selectPalette(palette.id)}
+                  >
+                    <span class="palette-name">{palette.name}</span>
+                    <span class="palette-swatches" aria-hidden="true">
+                      {#each palette.swatches as swatch}
+                        <span class="palette-swatch" style:background-color={swatch}></span>
+                      {/each}
+                    </span>
+                    {#if selectedPaletteId === palette.id}<span class="palette-check" aria-hidden="true">✓</span>{/if}
+                  </button>
+                {/each}
+              </div>
+            </section>
+          {/if}
         </div>
       </div>
     </header>

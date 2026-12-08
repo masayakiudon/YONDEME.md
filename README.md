@@ -26,7 +26,11 @@ Tauri 開発版は `npm run tauri dev` で起動します。Android/iOS を含�
 - `npm run build:pwa`: ドメイン直下に配信するPWAを `dist/pwa/root/` に生成します。
 - `npm run build:pages`: GitHub Pagesのproject path (`/Yomu-MarkdownViewer/`) 向けPWAを `dist/pwa/pages/` に生成します。
 - `npm run build:android:arm64`: arm64 APKをビルドして `dist/android/arm64/` に署名済みAPKを生成します。ローカルテスト署名鍵が必要です。
-- Windows、macOS、iOS向けの成果物は、それぞれ `dist/windows/`、`dist/macos/`、`dist/ios/` にまとめる予定です。
+- macOS Apple Silicon 向けアプリは `dist/macos/apple-silicon/` に出力します。Windows、Intel Mac、iOS 向けは対応ビルド環境で生成後、それぞれ `dist/windows/`、`dist/macos/intel/`、`dist/ios/` にまとめます。
+
+### 表示設定
+
+プレビューの `#` / `##` 見出しには薄い区切り線を表示します。ツールバーの「設定」から赤系（初期設定）、青系、緑系、無彩色、橙系の配色を選べます。選択した配色はブラウザーまたはアプリ内に保存されます。
 
 現在 `npm run build:pwa` と `npm run build:pages` はHTTPS配信後にAndroid Chromeで開き、メニューの「アプリをインストール」または「ホーム画面に追加」で利用できます。PWAをAndroidファイルアプリから `.md` に関連付ける機能は使えないため、アプリ内の「ファイルを開く」から選択してください。非公開のHTTPS配信先は未設定で、GitHub Pagesも公開していません。
 
@@ -43,7 +47,7 @@ Android Chromeで `http://<MacのLAN内IPアドレス>:4173` を開きます。M
 
 LANのHTTPプレビューが白画面になる場合は、最新コードで `npm run build:pwa` を実行してからプレビューサーバーを再起動してください。
 
-LAN内の通常のHTTPアドレスではPWAのインストールやService Workerによるオフライン動作は確認できません。これらも試すには、端末が信頼する証明書を使ったHTTPS配信が必要です。
+LAN内の通常のHTTPアドレスではPWAのインストールやService Workerによるオフライン動作は確認できません。Chromeで「インストールできません」と表示されるのはこのためです。これらも試すには、端末が信頼する証明書を使ったHTTPS配信が必要です（`localhost` は開発用の例外ですが、別端末からMacのIPアドレスへ接続する場合は該当しません）。
 
 Android向けAPK (arm64-v8a、Android 7.0/API 24以降) は `dist/android/arm64/Yomu-android-arm64-private-test.apk` です。APKをUSB等で端末へ移し、ファイルアプリから開いてインストールしてください。Androidの設定で、そのファイルアプリに「不明なアプリのインストール」を許可する必要があります。APKとローカル署名鍵はGit管理・GitHub Release対象外です。GitHub Preview 2に添付した旧APKとは署名鍵が異なるため、旧APKを使っている場合は先にYomuをアンインストールしてから入れてください。
 

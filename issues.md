@@ -26,6 +26,7 @@
 - **状態:** PWA 配布は未解決。APK による非公開配布手段を追加。
 - **証拠:** Android Chrome 向け 192/512px manifest icons と GitHub Pages project path 対応 build (`npm run build:pages`) を追加し、build と出力 manifest を確認した。Service Worker が2つの PNG アイコンを含む8ファイルを precache することも確認した。Pages API は 404 (未設定)、リポジトリは private。代替として arm64-v8a release APK を生成し、ローカルテスト鍵で署名、署名検証、Android API 37 エミュレーターへのインストールと起動を確認した。初回に System UI の応答警告が出たが、Wait を選択すると消え、アプリ画面が操作可能になった。
 - **影響:** Chrome からのインストール URL はなく、Android 実機でのファイル選択など未検証。ローカル APK はこの作業環境内での受け渡しに限る。
+- **補足:** LAN の HTTP IP アドレスからページを表示できても、PWA のインストール条件を満たさない。HTTPS または端末自身の `localhost` / loopback が必要で、別端末から Mac の LAN IP にアクセスする場合は信頼済み HTTPS を使う。
 - **公開上の注意:** private repository の GitHub Pages は既定でインターネット公開。非公開 Pages には GitHub Enterprise Cloud が必要。
 - **次の手順:** Android 実機で APK のインストール、ファイル picker、読み込み、コピーを確認する。PWA を使う場合は非公開 HTTPS ホスティング先が別途必要。
 
