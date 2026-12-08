@@ -17,6 +17,10 @@
   };
 
   const parser = new MarkdownIt({ html: false, linkify: true, breaks: false }).use(taskLists, { enabled: false });
+  parser.renderer.rules.table_open = (tokens, index, options, _env, renderer) =>
+    `<div class="table-scroll">${renderer.renderToken(tokens, index, options)}`;
+  parser.renderer.rules.table_close = (tokens, index, options, _env, renderer) =>
+    `${renderer.renderToken(tokens, index, options)}</div>`;
   const sample = `# Yomu\n\nローカル文書を軽快に読むための **Markdown ビューア** です。\n\n## 主な記法\n\n- 箇条書きとチェックリスト\n- インラインコード: \`npm run dev\`\n- [Markdown](https://commonmark.org/) リンク\n\n| 機能 | 状態 |\n| --- | --- |\n| Source / Preview | 試作中 |\n| 表の横スクロール | 対応 |\n\n\u0060\u0060\u0060ts\nconst viewer = "local-first";\n\u0060\u0060\u0060\n`;
   const palettes: Palette[] = [
     {

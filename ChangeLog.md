@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Bump app and distributable version to 0.1.1; cap scrollable Markdown tables at three viewport widths inside a dedicated horizontal scroller.
 - Show real document names for Android `content://` launches and PWA file handling, add mobile drawer close/outside-tap behavior, move settings to an icon-only button in the sidebar, and add a persistent fit-to-width/horizontal-scroll table setting.
 - Generate an additional version-suffixed Android APK (`..._v<package-version>.apk`) so transferred builds are easier to distinguish.
 - Fix Android's in-app file picker handling for extension-filter limitations and opaque `content://` document IDs; report partial read failures without discarding successfully opened files.

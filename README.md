@@ -28,6 +28,8 @@ Tauri 開発版は `npm run tauri dev` で起動します。Android/iOS を含�
 - `npm run build:android:arm64`: arm64 APKをビルドして `dist/android/arm64/` に署名済みAPKを生成します。ローカルテスト署名鍵が必要です。
 - macOS Apple Silicon 向けアプリは `dist/macos/apple-silicon/` に出力します。Windows、Intel Mac、iOS 向けは対応ビルド環境で生成後、それぞれ `dist/windows/`、`dist/macos/intel/`、`dist/ios/` にまとめます。
 
+アプリのバージョンは `package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`、各 lockfile で揃えます。互換性を保った修正は patch、互換性を保つ機能追加は minor、互換性を壊す変更は major を更新します。Android APKの版数付きファイル名は `package.json` のバージョンから生成します。
+
 ### 表示設定
 
 プレビューの `#` / `##` 見出しには薄い区切り線を表示します。左ペイン上部の歯車ボタンから赤系（初期設定）、青系、緑系、無彩色、橙系の配色と、Markdown 表を画面幅に収めるか横スクロールするかを選べます。選択はブラウザーまたはアプリ内に保存されます。
@@ -51,7 +53,7 @@ LANのHTTPプレビューが白画面になる場合は、最新コードで `np
 
 LAN内の通常のHTTPアドレスではPWAのインストールやService Workerによるオフライン動作は確認できません。Chromeで「インストールできません」と表示されるのはこのためです。これらも試すには、端末が信頼する証明書を使ったHTTPS配信が必要です（`localhost` は開発用の例外ですが、別端末からMacのIPアドレスへ接続する場合は該当しません）。
 
-Android向けAPK (arm64-v8a、Android 7.0/API 24以降) は `dist/android/arm64/Yomu-android-arm64-private-test_v0.1.0.apk` です。`npm run build:android:arm64` はこのバージョン付きファイルと、従来名の `Yomu-android-arm64-private-test.apk` の両方を生成します。APKをUSB等で端末へ移し、ファイルアプリから開いてインストールしてください。Androidの設定で、そのファイルアプリに「不明なアプリのインストール」を許可する必要があります。APKとローカル署名鍵はGit管理・GitHub Release対象外です。GitHub Preview 2に添付した旧APKとは署名鍵が異なるため、旧APKを使っている場合は先にYomuをアンインストールしてから入れてください。
+Android向けAPK (arm64-v8a、Android 7.0/API 24以降) は `dist/android/arm64/Yomu-android-arm64-private-test_v0.1.1.apk` です。`npm run build:android:arm64` はこのバージョン付きファイルと、従来名の `Yomu-android-arm64-private-test.apk` の両方を生成します。APKをUSB等で端末へ移し、ファイルアプリから開いてインストールしてください。Androidの設定で、そのファイルアプリに「不明なアプリのインストール」を許可する必要があります。APKとローカル署名鍵はGit管理・GitHub Release対象外です。GitHub Preview 2に添付した旧APKとは署名鍵が異なるため、旧APKを使っている場合は先にYomuをアンインストールしてから入れてください。
 
 Android のインストールと実機確認項目は [Android 配布・確認手順](docs/android-pwa-verification.md) を参照してください。
 

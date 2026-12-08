@@ -79,11 +79,12 @@ body { margin: 0; min-width: 320px; min-height: 100vh; min-height: 100dvh; }
 .markdown-body pre code { white-space: pre; }
 .markdown-body blockquote { border-left: 4px solid var(--heading-rule); padding-left: 16px; color: var(--muted); margin-left: 0; }
 .markdown-body img { max-width: 100%; height: auto; }
-.markdown-body table { border-collapse: collapse; min-width: 100%; width: max-content; }
+.markdown-body .table-scroll { width: 100%; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+.markdown-body .table-scroll table { border-collapse: collapse; width: max-content; min-width: 100%; max-width: 300vw; }
 .markdown-body th, .markdown-body td { border: 1px solid var(--line); padding: 9px 12px; text-align: left; }
 .markdown-body th { background: var(--sidebar); }
-.markdown-body table { display: block; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
-.markdown-body.tables-fit table { display: table; width: 100%; min-width: 0; table-layout: fixed; overflow: visible; }
+.markdown-body.tables-fit .table-scroll { overflow-x: visible; }
+.markdown-body.tables-fit .table-scroll table { width: 100%; min-width: 100%; max-width: 100%; table-layout: fixed; }
 .markdown-body.tables-fit th, .markdown-body.tables-fit td { overflow-wrap: anywhere; word-break: break-word; }
 .markdown-body input[type=checkbox] { margin-right: .5em; accent-color: var(--accent); }
 .notice { margin: 8px 22px; color: var(--accent-strong); }
