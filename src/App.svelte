@@ -80,7 +80,9 @@
   let activeId = documents[0].id;
   let mode: 'preview' | 'source' = 'preview';
   let selectedPaletteId = 'red';
+  let tableMode: 'fit' | 'scroll' = 'scroll';
   let settingsOpen = false;
+  let sidebarOpen = false;
   let notice = '';
   let fileInput: HTMLInputElement;
   $: active = documents.find((doc) => doc.id === activeId) ?? documents[0];
@@ -102,6 +104,8 @@
       if (storedPalette && palettes.some((palette) => palette.id === storedPalette)) {
         selectedPaletteId = storedPalette;
       }
+      const storedTableMode = localStorage.getItem('yomu-table-mode');
+      if (storedTableMode === 'fit' || storedTableMode === 'scroll') tableMode = storedTableMode;
     } catch {
       // Keep the default palette when storage is unavailable.
     }
@@ -137,8 +141,7 @@
       if (parsed.protocol !== 'content:' && parsed.protocol !== 'file:') {
         throw new Error('この形式のファイルURLは開けません');
       }
-      const pathSegment = decodeURIComponent(parsed.pathname.split('/').pop() ?? '');
-      const name = /\.(md|markdown)$/i.test(pathSegment) ? pathSegment : 'Markdown.md';
+      const name = await nativeFileName(url);
       return { name, text: await readTextFile(url) };
     }));
     const files = opened.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
@@ -173,7 +176,7 @@
       if (!selected) return;
       const paths = Array.isArray(selected) ? selected : [selected];
       const results = await Promise.allSettled(paths.map(async (path) => ({
-        name: nativeFileName(path),
+        name: await nativeFileName(path),
         text: await readTextFile(path)
       })));
       const loaded = results.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
@@ -189,7 +192,7 @@
     }
   }
 
-  function nativeFileName(path: string) {
+  async function nativeFileName(path: string) {
     let candidate = path.split(/[\\/]/).pop() ?? '';
     try {
       const uri = new URL(path);
@@ -203,9 +206,17 @@
       }
     }
 
-    // Some Android providers expose an opaque document ID instead of a filename.
-    // These documents are opened as Markdown because the picker is used for reading.
+    if (path.startsWith('content://') && isTauri() && /Android/i.test(navigator.userAgent)) {
+      try {
+        const displayName = await invoke<string | null>('android_document_name', { uri: path });
+        if (displayName) return displayName;
+      } catch {
+        // Fall back to the URI path when native display-name lookup is unavailable.
+      }
+    }
+
     if (/\.(md|markdown|txt|json)$/i.test(candidate)) return candidate;
+    // Some providers expose an opaque document ID instead of a filename.
     if (path.startsWith('content://') && !/\.[a-z0-9]{1,8}$/i.test(candidate)) return 'Markdown.md';
     return candidate || 'Document';
   }
@@ -246,7 +257,7 @@
 
   function selectDocument(id: string) {
     activeId = id;
-    document.body.classList.remove('show-files');
+    sidebarOpen = false;
   }
 
   function selectPalette(id: string) {
@@ -258,13 +269,64 @@
       // Apply the palette for this session even when storage is unavailable.
     }
   }
+
+  function selectTableMode(mode: 'fit' | 'scroll') {
+    tableMode = mode;
+    try {
+      localStorage.setItem('yomu-table-mode', mode);
+    } catch {
+      // Keep the selected table layout for this session when storage is unavailable.
+    }
+  }
 </script>
 
 <svelte:head><meta name="description" content="ローカル文書向け Markdown ビューア PoC" /></svelte:head>
 
-<div class="app-shell">
+<div class:sidebar-open={sidebarOpen} class="app-shell">
   <aside class="sidebar" aria-label="開いているファイル">
-    <div class="sidebar-heading"><strong>Yomu</strong><span>{documents.length} files</span></div>
+    <div class="sidebar-heading">
+      <strong>Yomu</strong>
+      <span class="sidebar-count">{documents.length} files</span>
+      <button class="sidebar-close" aria-label="ファイル一覧を閉じる" onclick={() => (sidebarOpen = false)}>×</button>
+    </div>
+    <div class="settings-wrap">
+      <button class="settings-toggle" aria-label="設定" title="設定" aria-expanded={settingsOpen} onclick={() => (settingsOpen = !settingsOpen)}>
+        <span aria-hidden="true">⚙</span>
+      </button>
+      {#if settingsOpen}
+        <button class="settings-scrim" aria-label="設定を閉じる" onclick={() => (settingsOpen = false)}></button>
+        <section class="palette-menu" aria-label="設定">
+          <div class="palette-menu-heading">
+            <div><strong>設定</strong><small>配色と表の表示</small></div>
+            <button class="palette-close" aria-label="閉じる" onclick={() => (settingsOpen = false)}>×</button>
+          </div>
+          <h2 class="settings-section-title">配色プリセット</h2>
+          <div class="palette-options">
+            {#each palettes as palette (palette.id)}
+              <button
+                class="palette-choice"
+                class:selected={selectedPaletteId === palette.id}
+                aria-pressed={selectedPaletteId === palette.id}
+                onclick={() => selectPalette(palette.id)}
+              >
+                <span class="palette-name">{palette.name}</span>
+                <span class="palette-swatches" aria-hidden="true">
+                  {#each palette.swatches as swatch}
+                    <span class="palette-swatch" style:background-color={swatch}></span>
+                  {/each}
+                </span>
+                {#if selectedPaletteId === palette.id}<span class="palette-check" aria-hidden="true">✓</span>{/if}
+              </button>
+            {/each}
+          </div>
+          <h2 class="settings-section-title table-settings-title">Markdown 表の表示</h2>
+          <div class="table-mode-options" role="group" aria-label="Markdown 表の表示方法">
+            <button class:selected={tableMode === 'fit'} aria-pressed={tableMode === 'fit'} onclick={() => selectTableMode('fit')}>画面幅に収める</button>
+            <button class:selected={tableMode === 'scroll'} aria-pressed={tableMode === 'scroll'} onclick={() => selectTableMode('scroll')}>表を横スクロール</button>
+          </div>
+        </section>
+      {/if}
+    </div>
     <button class="open-button" onclick={chooseFiles}>ファイルを開く</button>
     <input bind:this={fileInput} type="file" accept=".md,.markdown,.txt,.json" multiple hidden onchange={(event) => openFiles(event.currentTarget.files)} />
     <nav class="file-list">
@@ -276,48 +338,17 @@
       {/each}
     </nav>
   </aside>
+  {#if sidebarOpen}<button class="sidebar-scrim" aria-label="メニューを閉じる" onclick={() => (sidebarOpen = false)}></button>{/if}
 
   <main class="workspace">
     <header class="toolbar">
-      <button class="mobile-files" onclick={() => document.body.classList.toggle('show-files')} aria-label="ファイル一覧">☰</button>
+      <button class="mobile-files" onclick={() => (sidebarOpen = !sidebarOpen)} aria-label={sidebarOpen ? 'ファイル一覧を閉じる' : 'ファイル一覧を開く'} aria-expanded={sidebarOpen}>☰</button>
       <strong class="document-title">{active?.name ?? '文書を開いてください'}</strong>
       <div class="toolbar-actions">
         <button onclick={copySource}>原文をコピー</button>
         <div class="segmented" aria-label="表示モード">
           <button class:selected={mode === 'source'} onclick={() => (mode = 'source')}>Source</button>
           <button class:selected={mode === 'preview'} onclick={() => (mode = 'preview')}>Preview</button>
-        </div>
-        <div class="settings-wrap">
-          <button class="settings-toggle" aria-expanded={settingsOpen} onclick={() => (settingsOpen = !settingsOpen)}>
-            <span aria-hidden="true">⚙</span> 設定
-          </button>
-          {#if settingsOpen}
-            <button class="settings-scrim" aria-label="設定を閉じる" onclick={() => (settingsOpen = false)}></button>
-            <section class="palette-menu" aria-label="配色設定">
-              <div class="palette-menu-heading">
-                <div><strong>配色プリセット</strong><small>アプリ全体の色を選択</small></div>
-                <button class="palette-close" aria-label="閉じる" onclick={() => (settingsOpen = false)}>×</button>
-              </div>
-              <div class="palette-options">
-                {#each palettes as palette (palette.id)}
-                  <button
-                    class="palette-choice"
-                    class:selected={selectedPaletteId === palette.id}
-                    aria-pressed={selectedPaletteId === palette.id}
-                    onclick={() => selectPalette(palette.id)}
-                  >
-                    <span class="palette-name">{palette.name}</span>
-                    <span class="palette-swatches" aria-hidden="true">
-                      {#each palette.swatches as swatch}
-                        <span class="palette-swatch" style:background-color={swatch}></span>
-                      {/each}
-                    </span>
-                    {#if selectedPaletteId === palette.id}<span class="palette-check" aria-hidden="true">✓</span>{/if}
-                  </button>
-                {/each}
-              </div>
-            </section>
-          {/if}
         </div>
       </div>
     </header>
@@ -326,7 +357,7 @@
       {#if mode === 'source'}
         <textarea class="source-view" readonly value={active.text} aria-label="Markdown 原文"></textarea>
       {:else}
-        <article class="document-view markdown-body">{@html rendered}</article>
+        <article class:tables-fit={tableMode === 'fit'} class="document-view markdown-body">{@html rendered}</article>
       {/if}
     {:else}
       <div class="empty-state"><h1>文書を開く</h1><p>Markdown、テキスト、JSON ファイルを選択してください。</p><button class="open-button" onclick={chooseFiles}>ファイルを選ぶ</button></div>

@@ -47,6 +47,6 @@
 ## P0-007: Android アプリ内 picker から文書を開けない
 
 - **状態:** コード修正済み。修正版APKの実機確認待ち。
-- **証拠:** Tauri Android dialog の選択結果は `content://` URI で、Android は拡張子フィルターに対応しない。従来の実装はURIの末尾をファイル名として拡張子判定していたため、プロバイダーが不透明な文書IDを返す場合、読み込み後に文書を一覧へ追加せず破棄していた。Androidではpickerフィルターを外し、不透明なIDのMarkdown fallbackと複数選択時の部分読込エラー表示を追加した。
+- **証拠:** Tauri Android dialog の選択結果は `content://` URI で、Android は拡張子フィルターに対応しない。従来の実装はURIの末尾をファイル名として拡張子判定していたため、プロバイダーが不透明な文書IDを返す場合、読み込み後に文書を一覧へ追加せず破棄していた。Androidではpickerフィルターを外し、ContentResolverから `DISPLAY_NAME` を取得するネイティブ処理を加えた。URIから名前を得られない場合はMarkdown fallbackとし、複数選択時の部分読込エラーも表示する。
 - **影響:** 実機上で DocumentsUI / 各ファイルプロバイダーからの選択を再確認するまで、修正の完了は未確定。
 - **次の手順:** 修正版APKをインストールし、端末のDownloadsおよびDocumentsから `.md` / `.markdown` / `.txt` / `.json` を各1件選んで表示を確認する。
