@@ -4,6 +4,7 @@ dist/
 .svelte-kit/
 coverage/
 src-tauri/target/
+src-tauri/gen/android/.kotlin/
 
 # Local development files
 .DS_Store

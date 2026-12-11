@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add editable Source, explicit Save and Save As, and dirty-tab indicators with confirmation before discarding a draft. Bump to 0.4.0.
+
 - Use one table renderer and width setting for Markdown, CSV, and new TSV previews. Cap horizontal tables at three viewport widths and fix fit mode for wide tables. Bump to 0.3.0.
 
 - Register Android Yomu as a viewer for CSV documents opened by compatible file managers.

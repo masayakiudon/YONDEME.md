@@ -2,12 +2,14 @@
   import { onMount } from 'svelte';
   import { invoke, isTauri } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
-  import { open } from '@tauri-apps/plugin-dialog';
-  import { readTextFile } from '@tauri-apps/plugin-fs';
+  import { open, save } from '@tauri-apps/plugin-dialog';
+  import { readTextFile, writeTextFile } from '@tauri-apps/plugin-fs';
   import DOMPurify from 'dompurify';
   import { parseDelimited } from './delimited';
   import { renderMarkdown, renderDelimitedTable } from './preview';
   import { keepTableWidths } from './table-layout';
+  import { createDraft, encodeDraft, isDirty, markSaved, type Draft } from './draft';
+  import { readUtf8, webDocumentTypes, type FilePickerWindow } from './web-files';
 
   const documentExtensions = ['md', 'markdown', 'txt', 'json', 'csv', 'tsv'];
   const acceptedExtensions = documentExtensions.map((extension) => '.' + extension);
@@ -32,7 +34,11 @@
     }
   }
 
-  type Document = { id: string; name: string; text: string };
+  type Target = { kind: 'native'; path: string; writable: boolean } |
+    { kind: 'browser'; handle: FileSystemFileHandle };
+  type Document = { id: string; name: string; draft: Draft; target?: Target };
+  type OpenedDocument = { name: string; raw: string; target?: Target };
+  type Modal = { kind: 'discard' | 'download'; id: string };
   type Palette = {
     id: string;
     name: string;
@@ -99,7 +105,7 @@
     return `document-${++documentIdSequence}`;
   }
 
-  let documents: Document[] = [{ id: createDocumentId(), name: 'Welcome.md', text: sample }];
+  let documents: Document[] = [{ id: createDocumentId(), name: 'Welcome.md', draft: createDraft(sample) }];
   let activeId = documents[0].id;
   let mode: 'preview' | 'source' = 'preview';
   let selectedPaletteId = 'red';
@@ -107,12 +113,17 @@
   let settingsOpen = false;
   let sidebarOpen = false;
   let notice = '';
+  let saveMenuOpen = false;
+  let savingId: string | null = null;
+  let modal: Modal | null = null;
+  let downloadName = '';
   let fileInput: HTMLInputElement;
+  const hasUnsaved = (doc: Document) => isDirty(doc.draft);
   $: active = documents.find((doc) => doc.id === activeId) ?? documents[0];
   $: selectedPalette = palettes.find((palette) => palette.id === selectedPaletteId) ?? palettes[0];
   $: kind = active ? documentKind(active.name) : 'text';
   $: visibleMode = kind === 'text' ? 'source' : mode;
-  $: preview = active && visibleMode === 'preview' ? previewDocument(kind, active.text) : null;
+  $: preview = active && visibleMode === 'preview' ? previewDocument(kind, active.draft.text) : null;
   $: rendered = preview?.html ? DOMPurify.sanitize(preview.html, { USE_PROFILES: { html: true } }) : '';
   $: if (typeof document !== 'undefined' && selectedPalette) {
     for (const [variable, value] of Object.entries(selectedPalette.variables)) {
@@ -120,9 +131,8 @@
     }
   }
 
-  type LaunchHandle = { getFile(): Promise<File> };
   type LaunchQueueWindow = Window & {
-    launchQueue?: { setConsumer(consumer: (params: { files: LaunchHandle[] }) => void): void };
+    launchQueue?: { setConsumer(consumer: (params: { files: FileSystemFileHandle[] }) => void): void };
   };
   onMount(() => {
     try {
@@ -157,131 +167,326 @@
     }
 
     (window as LaunchQueueWindow).launchQueue?.setConsumer(({ files }) => {
-      void openFiles(files.map(async (handle) => handle.getFile()));
+      void openBrowserHandles(files);
     });
   });
 
+  function androidTauri() {
+    return isTauri() && /Android/i.test(navigator.userAgent);
+  }
+
+  function wasCancelled(error: unknown) {
+    return (error instanceof DOMException && error.name === 'AbortError') ||
+      /file picker cancel(l)?ed/i.test(String(error));
+  }
+
+  async function loadDocuments(opening: Promise<OpenedDocument>[]) {
+    const results = await Promise.allSettled(opening);
+    const opened = results.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
+    if (opened.length) await addDocuments(opened);
+    const failed = results.filter((result) => result.status === 'rejected').length;
+    if (failed) notice = opened.length
+      ? '一部のファイルを開けませんでした。UTF-8 の文書か、読み取り権限を確認してください。'
+      : 'ファイルを開けませんでした。UTF-8 の文書か、読み取り権限を確認してください。';
+  }
+
   async function openNativeFiles(urls: string[]) {
-    const opened = await Promise.allSettled(urls.map(async (url) => {
+    await loadDocuments(urls.map(async (url) => {
       const parsed = new URL(url);
       if (parsed.protocol !== 'content:' && parsed.protocol !== 'file:') {
         throw new Error('この形式のファイルURLは開けません');
       }
-      const name = await nativeFileName(url);
-      return { name, text: await readTextFile(url) };
+      return readNativeDocument(url);
     }));
-    const files = opened.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
-    if (files.length) addDocuments(files);
-    const failure = opened.find((result) => result.status === 'rejected');
-    if (failure?.status === 'rejected') {
-      notice = `共有されたファイルを開けませんでした: ${String(failure.reason)}`;
-    }
   }
 
-  async function openFiles(input?: FileList | File[] | Promise<File>[] | null) {
+  async function openFiles(input?: FileList | null) {
     if (input == null) return;
-    const files = await Promise.all(Array.from(input));
-    addDocuments(await Promise.all(files.map(async (file) => ({ name: file.name, text: await file.text() }))));
+    const files = Array.from(input);
     fileInput.value = '';
+    await loadDocuments(files.map(async (file) => ({ name: file.name, raw: await readUtf8(file) })));
+  }
+
+  async function openBrowserHandles(handles: FileSystemFileHandle[]) {
+    await loadDocuments(handles.map(async (handle) => ({
+      name: handle.name,
+      raw: await readUtf8(await handle.getFile()),
+      target: { kind: 'browser', handle }
+    })));
   }
 
   async function chooseFiles() {
     sidebarOpen = false;
     if (!isTauri()) {
+      const picker = window as FilePickerWindow;
+      if (picker.showOpenFilePicker) {
+        try {
+          await openBrowserHandles(await picker.showOpenFilePicker({ multiple: true, types: webDocumentTypes }));
+          return;
+        } catch (error) {
+          if (wasCancelled(error)) return;
+          // Fall back to the upload picker if the browser blocks handle access.
+        }
+      }
       fileInput.click();
       return;
     }
     try {
-      const isAndroidTauri = /Android/i.test(navigator.userAgent);
-      const selected = await open({
-        multiple: true,
-        directory: false,
-        // Android's document picker cannot filter by file extension reliably.
-        filters: isAndroidTauri ? [] : [{ name: 'Documents', extensions: documentExtensions }]
-      });
+      const selected = androidTauri()
+        ? (await invoke<{ files: string[] }>('android_open_documents')).files
+        : await open({
+            multiple: true,
+            directory: false,
+            filters: [{ name: 'Documents', extensions: documentExtensions }]
+          });
       if (!selected) return;
       const paths = Array.isArray(selected) ? selected : [selected];
-      const results = await Promise.allSettled(paths.map(async (path) => ({
-        name: await nativeFileName(path),
-        text: await readTextFile(path)
-      })));
-      const loaded = results.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
-      if (loaded.length) addDocuments(loaded);
-      const failure = results.find((result) => result.status === 'rejected');
-      if (failure?.status === 'rejected') {
-        notice = loaded.length
-          ? `一部のファイルを開けませんでした: ${String(failure.reason)}`
-          : `ファイルを開けませんでした: ${String(failure.reason)}`;
-      }
+      await loadDocuments(paths.map(readNativeDocument));
     } catch (error) {
-      notice = `ファイルを開けませんでした: ${String(error)}`;
+      if (!wasCancelled(error)) notice = 'ファイルを開けませんでした。';
     }
   }
 
-  async function nativeFileName(path: string) {
+  async function describeNativeFile(path: string) {
     let candidate = path.split(/[\\/]/).pop() ?? '';
-    try {
-      const uri = new URL(path);
-      const decodedPath = decodeURIComponent(uri.pathname);
-      candidate = decodedPath.split('/').filter(Boolean).pop() ?? candidate;
-    } catch {
+    const content = path.startsWith('content://');
+    if (/^(file|content):\/\//i.test(path)) {
       try {
-        candidate = decodeURIComponent(candidate);
+        candidate = decodeURIComponent(new URL(path).pathname.split('/').pop() ?? '') || candidate;
       } catch {
-        // Keep the original final path segment if it is not URI-encoded.
+        // Leave the last segment intact if the provider sent an invalid URL.
       }
     }
-
-    if (path.startsWith('content://') && isTauri() && /Android/i.test(navigator.userAgent)) {
+    if (content && androidTauri()) {
       try {
-        const displayName = await invoke<string | null>('android_document_name', { uri: path });
-        if (displayName) return displayName;
+        const info = await invoke<{ name: string; writable: boolean }>('android_document_info', { uri: path });
+        if (info?.name) return { name: info.name, writable: info.writable };
+        if (acceptedExtensions.some((ext) => candidate.toLowerCase().endsWith(ext))) {
+          return { name: candidate, writable: !!info?.writable };
+        }
+        return { name: 'Markdown.md', writable: !!info?.writable };
       } catch {
-        // Fall back to the URI path when native display-name lookup is unavailable.
+        // Still allow reading a granted URI if the metadata query fails.
+        return { name: /\.[a-z0-9]{1,8}$/i.test(candidate) ? candidate : 'Markdown.md', writable: false };
       }
     }
-
-    if (acceptedExtensions.some((extension) => candidate.toLowerCase().endsWith(extension))) return candidate;
-    // Some providers expose an opaque document ID instead of a filename.
-    if (path.startsWith('content://') && !/\.[a-z0-9]{1,8}$/i.test(candidate)) return 'Markdown.md';
-    return candidate || 'Document';
+    return { name: candidate || 'Document', writable: !content };
   }
 
-  function addDocuments(files: Array<{ name: string; text: string }>) {
+  async function readNativeDocument(path: string): Promise<OpenedDocument> {
+    const info = await describeNativeFile(path);
+    return { name: info.name, raw: await readTextFile(path), target: { kind: 'native', path, writable: info.writable } };
+  }
+
+  function nativeIdentity(path: string) {
+    if (!path.startsWith('file://')) return path;
+    try { return decodeURIComponent(new URL(path).pathname); } catch { return path; }
+  }
+
+  async function sameTarget(a?: Target, b?: Target): Promise<boolean> {
+    if (a?.kind === 'native' && b?.kind === 'native') return nativeIdentity(a.path) === nativeIdentity(b.path);
+    if (a?.kind === 'browser' && b?.kind === 'browser') return a.handle.isSameEntry(b.handle);
+    return false;
+  }
+
+  async function addDocuments(files: OpenedDocument[]) {
     let opened = 0;
     notice = '';
     for (const file of files) {
       if (!acceptedExtensions.some((extension) => file.name.toLowerCase().endsWith(extension))) continue;
-      const existing = documents.find((doc) => doc.name === file.name);
-      const doc = existing ?? { id: createDocumentId(), name: file.name, text: file.text };
-      if (existing) {
-        documents = documents.map((opened) => opened.id === existing.id ? { ...opened, text: file.text } : opened);
-      } else {
-        documents = [...documents, doc];
+      let existing: Document | undefined;
+      for (const doc of documents) {
+        if (await sameTarget(doc.target, file.target)) { existing = doc; break; }
       }
-      activeId = doc.id;
-      if (documentKind(file.name) !== 'text') mode = 'preview';
+      if (existing) {
+        // Refresh clean tabs, but never discard edits or replace a baseline during a write.
+        if (!hasUnsaved(existing) && savingId !== existing.id) {
+          const target = existing.target?.kind === 'native' && existing.target.writable ? existing.target : file.target;
+          documents = documents.map((doc) => doc.id === existing?.id
+            ? { ...doc, name: file.name, draft: createDraft(file.raw), target }
+            : doc);
+        } else if (existing.target?.kind === 'native' && !existing.target.writable &&
+          file.target?.kind === 'native' && file.target.writable) {
+          const target = file.target;
+          documents = documents.map((doc) => doc.id === existing?.id ? { ...doc, target } : doc);
+        }
+        activeId = existing.id;
+        mode = hasUnsaved(existing) ? 'source' : 'preview';
+      } else {
+        const doc = { id: createDocumentId(), name: file.name, draft: createDraft(file.raw), target: file.target };
+        documents = [...documents, doc];
+        activeId = doc.id;
+        mode = 'preview';
+      }
       opened++;
     }
     if (!opened && files.length) notice = '対応しているのは ' + acceptedExtensions.join('、') + ' です';
   }
 
+  function editSource(id: string, text: string) {
+    documents = documents.map((doc) => doc.id === id && doc.draft.text !== text
+      ? { ...doc, draft: { ...doc.draft, text } }
+      : doc);
+  }
+
+  async function readTarget(target: Target) {
+    return target.kind === 'native' ? readTextFile(target.path) : readUtf8(await target.handle.getFile());
+  }
+
+  async function writeTarget(target: Target, raw: string) {
+    if (target.kind === 'native') {
+      await writeTextFile(target.path, raw);
+    } else {
+      const stream = await target.handle.createWritable();
+      try {
+        await stream.write(raw);
+        await stream.close();
+      } catch (error) {
+        await stream.abort().catch(() => {});
+        throw error;
+      }
+    }
+  }
+
+  async function saveDocument(asCopy: boolean) {
+    saveMenuOpen = false;
+    if (!active || savingId) return;
+    const snapshot = active;
+    const picker = window as FilePickerWindow;
+    if (asCopy && !isTauri() && !picker.showSaveFilePicker) {
+      downloadName = snapshot.name;
+      modal = { kind: 'download', id: snapshot.id };
+      return;
+    }
+
+    if (!asCopy && (!snapshot.target || (snapshot.target.kind === 'native' && !snapshot.target.writable))) {
+      notice = '元ファイルへの書き込み権限がありません。「名前をつけて保存」を選んでください。';
+      return;
+    }
+    if (!asCopy && !hasUnsaved(snapshot)) {
+      notice = '保存する変更はありません。';
+      return;
+    }
+
+    savingId = snapshot.id;
+    notice = '';
+    try {
+      let target = snapshot.target;
+      let name = snapshot.name;
+      if (asCopy) {
+        if (isTauri()) {
+          const extension = name.split('.').pop()?.toLowerCase() ?? 'txt';
+          const path = await save({ title: '名前をつけて保存', defaultPath: name,
+            filters: [{ name: 'Document', extensions: [extension] }] });
+          if (!path) return;
+          const info = await describeNativeFile(path);
+          name = info.name;
+          target = { kind: 'native', path, writable: info.writable };
+        } else {
+          const handle = await picker.showSaveFilePicker!({ suggestedName: name, types: webDocumentTypes });
+          name = handle.name;
+          target = { kind: 'browser', handle };
+        }
+      }
+      if (!target) return;
+      if (target.kind === 'browser' && !asCopy) {
+        const handle = target.handle as FileSystemFileHandle & {
+          requestPermission?: (options: { mode: 'readwrite' }) => Promise<PermissionState>;
+        };
+        if (handle.requestPermission && await handle.requestPermission({ mode: 'readwrite' }) !== 'granted') {
+          notice = '書き込みが許可されませんでした。「名前をつけて保存」でコピーを保存できます。';
+          return;
+        }
+      }
+      for (const doc of documents) {
+        if (doc.id !== snapshot.id && await sameTarget(doc.target, target)) {
+          notice = '保存先は別のタブで開いています。別の名前を選んでください。';
+          return;
+        }
+      }
+      if ((!asCopy || await sameTarget(snapshot.target, target)) &&
+           await readTarget(target) !== snapshot.draft.rawOnDisk) {
+        notice = '元ファイルが別のアプリで変更されています。上書きせず、「名前をつけて保存」でコピーを作れます。';
+        return;
+      }
+      const encoded = encodeDraft(snapshot.draft);
+      await writeTarget(target, encoded);
+      documents = documents.map((doc) => doc.id === snapshot.id
+        ? { ...doc, name, target, draft: markSaved(doc.draft, snapshot.draft, encoded) }
+        : doc);
+      notice = name + ' を保存しました。';
+    } catch (error) {
+      if (!wasCancelled(error)) {
+        notice = asCopy
+          ? '保存できませんでした。保存先の権限や空き容量を確認してください。'
+          : '上書き保存できませんでした。「名前をつけて保存」でコピーを作れます。';
+      }
+    } finally {
+      savingId = null;
+    }
+  }
+
+  function downloadCopy(id: string) {
+    const doc = documents.find((entry) => entry.id === id);
+    if (!doc) return;
+    const chosen = downloadName.trim().replace(/[\\/]/g, '_');
+    if (!chosen) return;
+    const extension = doc.name.split('.').pop() ?? 'txt';
+    const name = /\.[a-z0-9]+$/i.test(chosen) ? chosen : chosen + '.' + extension;
+    const url = URL.createObjectURL(new Blob([encodeDraft(doc.draft)], { type: 'application/octet-stream' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    modal = null;
+    notice = 'コピーのダウンロードを開始しました。元ファイルは変更していません。';
+  }
+
+  function showModal(dialog: HTMLDialogElement) {
+    dialog.showModal();
+    return { destroy: () => dialog.close() };
+  }
+
+  function leavePage(event: BeforeUnloadEvent) {
+    if (!documents.some(hasUnsaved) && !savingId) return;
+    event.preventDefault();
+    event.returnValue = true;
+  }
+
+  function keyboard(event: KeyboardEvent) {
+    if (event.key === 'Escape' && saveMenuOpen) saveMenuOpen = false;
+    if (!modal && active && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+      event.preventDefault();
+      void saveDocument(event.shiftKey);
+    }
+  }
+
   async function copySource() {
     try {
-      await navigator.clipboard.writeText(active?.text ?? '');
+      await navigator.clipboard.writeText(active?.draft.text ?? '');
       notice = '原文をコピーしました';
     } catch (error) {
       notice = `コピーできませんでした: ${String(error)}`;
     }
   }
 
-  function closeDocument(id: string) {
+  function removeDocument(id: string) {
     documents = documents.filter((doc) => doc.id !== id);
     if (activeId === id) activeId = documents.at(-1)?.id ?? '';
+    modal = null;
+  }
+
+  function closeDocument(id: string) {
+    const doc = documents.find((entry) => entry.id === id);
+    if (!doc || savingId === id) return;
+    if (hasUnsaved(doc)) modal = { kind: 'discard', id };
+    else removeDocument(id);
   }
 
   function selectDocument(id: string) {
     activeId = id;
+    saveMenuOpen = false;
     sidebarOpen = false;
   }
 
@@ -306,6 +511,8 @@
     }
   }
 </script>
+
+<svelte:window onbeforeunload={leavePage} onkeydown={keyboard} />
 
 <svelte:head><meta name="description" content="ローカル文書向け Markdown ビューア PoC" /></svelte:head>
 
@@ -359,8 +566,10 @@
     <nav class="file-list">
       {#each documents as doc (doc.id)}
         <div class:active={doc.id === activeId} class="file-row">
-          <button class="file-name" onclick={() => selectDocument(doc.id)}>{doc.name}</button>
-          <button class="close-button" aria-label="{doc.name} を閉じる" onclick={() => closeDocument(doc.id)}>×</button>
+          <button class="file-name" aria-label={hasUnsaved(doc) ? '未保存: ' + doc.name : doc.name}
+            onclick={() => selectDocument(doc.id)}>{#if hasUnsaved(doc)}<span class="dirty-dot" aria-hidden="true">●</span> {/if}{doc.name}</button>
+          <button class="close-button" aria-label="{doc.name} を閉じる" disabled={savingId === doc.id}
+            onclick={() => closeDocument(doc.id)}>×</button>
         </div>
       {/each}
     </nav>
@@ -371,6 +580,23 @@
     <header class="toolbar">
       <button class="mobile-files" onclick={() => (sidebarOpen = !sidebarOpen)} aria-label={sidebarOpen ? 'ファイル一覧を閉じる' : 'ファイル一覧を開く'} aria-expanded={sidebarOpen}>☰</button>
       <strong class="document-title">{active?.name ?? '文書を開いてください'}</strong>
+      {#if active}
+        <div class="save-control">
+          <button class="save-toggle" type="button" aria-label="保存メニュー" title="保存メニュー"
+            aria-expanded={saveMenuOpen} disabled={savingId !== null} onclick={() => (saveMenuOpen = !saveMenuOpen)}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 3h13l4 4v14H3V3z"/><path d="M7 3v6h10V3M7 21v-8h10v8m-3-18v4"/>
+            </svg>
+          </button>
+          {#if saveMenuOpen}
+            <button class="save-scrim" type="button" aria-label="保存メニューを閉じる" onclick={() => (saveMenuOpen = false)}></button>
+            <div class="save-options" role="group" aria-label="保存方法">
+              <button type="button" onclick={() => saveDocument(false)}>保存</button>
+              <button type="button" onclick={() => saveDocument(true)}>名前をつけて保存</button>
+            </div>
+          {/if}
+        </div>
+      {/if}
       <div class="toolbar-actions">
         <button onclick={copySource}>原文をコピー</button>
         <div class="segmented" aria-label="表示モード">
@@ -382,7 +608,10 @@
     {#if notice}<p class="notice" role="status">{notice}</p>{/if}
     {#if active}
       {#if visibleMode === 'source'}
-        <textarea class="source-view" readonly value={active.text} aria-label="原文"></textarea>
+        {#key active.id}
+          <textarea class="source-view" value={active.draft.text} aria-label="原文" spellcheck="false"
+            autocapitalize="off" autocomplete="off" oninput={(event) => editSource(active.id, event.currentTarget.value)}></textarea>
+        {/key}
       {:else}
         <article class:tables-fit={tableMode === 'fit'} class="document-view markdown-body" use:keepTableWidths={{ rendered, tableMode }}>
           {#if preview?.error}
@@ -399,3 +628,27 @@
     {/if}
   </main>
 </div>
+
+{#if modal}
+  <dialog class="document-dialog" use:showModal aria-labelledby="document-dialog-title"
+    oncancel={(event) => { event.preventDefault(); modal = null; }}>
+    {#if modal.kind === 'discard'}
+      <h2 id="document-dialog-title">未保存の変更があります</h2>
+      <p>変更を破棄して、このファイルを閉じますか？</p>
+      <div class="dialog-actions">
+        <button type="button" onclick={() => (modal = null)}>キャンセル</button>
+        <button type="button" onclick={() => modal && removeDocument(modal.id)}>破棄して閉じる</button>
+      </div>
+    {:else}
+      <h2 id="document-dialog-title">名前をつけて保存</h2>
+      <p>このブラウザーでは、元ファイルを変更せずコピーをダウンロードします。</p>
+      <form onsubmit={(event) => { event.preventDefault(); if (modal) downloadCopy(modal.id); }}>
+        <label>ファイル名 <input type="text" required bind:value={downloadName} /></label>
+        <div class="dialog-actions">
+          <button type="button" onclick={() => (modal = null)}>キャンセル</button>
+          <button type="submit">ダウンロード</button>
+        </div>
+      </form>
+    {/if}
+  </dialog>
+{/if}

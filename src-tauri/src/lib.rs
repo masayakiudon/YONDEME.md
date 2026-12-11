@@ -18,24 +18,37 @@ struct AndroidDocumentPlugin(tauri::plugin::PluginHandle<tauri::Wry>);
 
 #[cfg(target_os = "android")]
 #[tauri::command]
-fn android_document_name(
+async fn android_open_documents(
+    plugin: State<'_, AndroidDocumentPlugin>,
+) -> Result<serde_json::Value, String> {
+    plugin
+        .0
+        .run_mobile_plugin_async("openDocuments", serde_json::json!({}))
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(target_os = "android")]
+#[tauri::command]
+fn android_document_info(
     plugin: State<'_, AndroidDocumentPlugin>,
     uri: String,
-) -> Result<Option<String>, String> {
-    let response: serde_json::Value = plugin
+) -> Result<serde_json::Value, String> {
+    plugin
         .0
-        .run_mobile_plugin("displayName", serde_json::json!({ "uri": uri }))
-        .map_err(|error| error.to_string())?;
-    Ok(response
-        .get("name")
-        .and_then(serde_json::Value::as_str)
-        .filter(|name| !name.is_empty())
-        .map(str::to_owned))
+        .run_mobile_plugin("documentInfo", serde_json::json!({ "uri": uri }))
+        .map_err(|error| error.to_string())
 }
 
 #[cfg(not(target_os = "android"))]
 #[tauri::command]
-fn android_document_name(_uri: String) -> Option<String> {
+fn android_open_documents() -> Option<()> {
+    None
+}
+
+#[cfg(not(target_os = "android"))]
+#[tauri::command]
+fn android_document_info(_uri: String) -> Option<()> {
     None
 }
 
@@ -65,7 +78,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(android_document_plugin())
-        .invoke_handler(tauri::generate_handler![opened_files, android_document_name])
+        .invoke_handler(tauri::generate_handler![opened_files, android_open_documents, android_document_info])
         .build(tauri::generate_context!())
         .expect("error while building Tauri application")
         .run(|app, event| {

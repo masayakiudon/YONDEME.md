@@ -28,7 +28,7 @@ Tauri 開発版は `npm run tauri dev` で起動します。Android/iOS を含�
 - `npm run build:android:arm64`: arm64 APKをビルドして `dist/android/arm64/` に署名済みAPKを生成します。ローカルテスト署名鍵が必要です。
 - macOS Apple Silicon 向けアプリは `dist/macos/apple-silicon/` に出力します。Windows、Intel Mac、iOS 向けは対応ビルド環境で生成後、それぞれ `dist/windows/`、`dist/macos/intel/`、`dist/ios/` にまとめます。
 
-アプリのバージョンは `package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`、各 lockfile で揃えます。互換性を保った修正は patch、互換性を保つ機能追加は minor、互換性を壊す変更は major を更新します。Android APKの版数付きファイル名は `package.json` のバージョンから生成します。
+アプリのバージョンは `package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`、各 lockfile で揃えます。0.x の開発中は、新機能や新しい開発ステップで minor を上げ、patch を 0 に戻します（例: 0.3.0 → 0.4.0）。既存機能へのフィードバック対応・不具合修正だけなら patch を上げます（例: 0.4.0 → 0.4.1）。Android APKの版数付きファイル名は `package.json` のバージョンから生成します。
 
 ### 表示設定
 
@@ -53,14 +53,21 @@ LANのHTTPプレビューが白画面になる場合は、最新コードで `np
 
 LAN内の通常のHTTPアドレスではPWAのインストールやService Workerによるオフライン動作は確認できません。Chromeで「インストールできません」と表示されるのはこのためです。これらも試すには、端末が信頼する証明書を使ったHTTPS配信が必要です（`localhost` は開発用の例外ですが、別端末からMacのIPアドレスへ接続する場合は該当しません）。
 
-Android向けAPK (arm64-v8a、Android 7.0/API 24以降) は `dist/android/arm64/Yomu-android-arm64-private-test_v0.3.0.apk` です。`npm run build:android:arm64` はこのバージョン付きファイルと、従来名の `Yomu-android-arm64-private-test.apk` の両方を生成します。APKをUSB等で端末へ移し、ファイルアプリから開いてインストールしてください。Androidの設定で、そのファイルアプリに「不明なアプリのインストール」を許可する必要があります。APKとローカル署名鍵はGit管理・GitHub Release対象外です。GitHub Preview 2に添付した旧APKとは署名鍵が異なるため、旧APKを使っている場合は先にYomuをアンインストールしてから入れてください。
+Android向けAPK (arm64-v8a、Android 7.0/API 24以降) は `dist/android/arm64/Yomu-android-arm64-private-test_v0.4.0.apk` です。`npm run build:android:arm64` はこのバージョン付きファイルと、従来名の `Yomu-android-arm64-private-test.apk` の両方を生成します。APKをUSB等で端末へ移し、ファイルアプリから開いてインストールしてください。Androidの設定で、そのファイルアプリに「不明なアプリのインストール」を許可する必要があります。APKとローカル署名鍵はGit管理・GitHub Release対象外です。GitHub Preview 2に添付した旧APKとは署名鍵が異なるため、旧APKを使っている場合は先にYomuをアンインストールしてから入れてください。
 
 Android ではアプリ内の「ファイルを開く」から CSV / TSV を選べます。ファイルアプリから開けるかは、ファイルアプリが渡す MIME タイプや URI によって異なります。
 
 Android のインストールと実機確認項目は [Android 配布・確認手順](docs/android-pwa-verification.md) を参照してください。
 
-## PoC の範囲
+## 原文の編集と保存
 
-複数の `.md` / `.markdown` / `.txt` / `.json` / `.csv` / `.tsv` ファイルを読み取り専用で開けます。Markdown、CSV、TSV は Source / Preview を切り替えられます。UTF-8 の CSV / TSV は「ファイルを開く」から選ぶと表で表示し、先頭行もデータとして扱います。どの形式も共通の表表示で、横スクロール時は画面幅の3倍まで、画面幅に収めるときはプレビュー幅に合わせます。Markdown プレビューは HTML を無効にした markdown-it の出力を DOMPurify でサニタイズします。Web/PWA と Tauri は同じ Svelte UI を使います。
+- **Source** で UTF-8 の原文を編集します。Preview は閲覧専用です。変更は明示的に保存するまでメモリーに留まり、未保存のファイルには左ペインに「●」を表示します。
+- 右上のフロッピーアイコンから **保存**（元ファイル）または **名前をつけて保存**（別のファイル）を選びます。Android ではアプリ内の「ファイルを開く」から開くと、提供元の許可があれば上書きできます。共有などで読み取り権限しかない場合は「名前をつけて保存」を使ってください。
+- Web/PWA はブラウザーがファイルの書き込みに対応する場合に直接保存できます。それ以外は「名前をつけて保存」でコピーをダウンロードします。アプリを終了する前に必要な編集を保存してください。
+- UTF-8 BOM と通常の改行形式を保持します。複数の改行形式が混在するファイルを編集して保存すると、先頭の改行形式に統一します。
+
+## 対応形式とプレビュー
+
+複数の `.md` / `.markdown` / `.txt` / `.json` / `.csv` / `.tsv` ファイルを開けます。原文は Source で編集できます。Markdown、CSV、TSV は Source / Preview を切り替えられます。UTF-8 の CSV / TSV は「ファイルを開く」から選ぶと表で表示し、先頭行もデータとして扱います。どの形式も共通の表表示で、横スクロール時は画面幅の3倍まで、画面幅に収めるときはプレビュー幅に合わせます。Markdown プレビューは HTML を無効にした markdown-it の出力を DOMPurify でサニタイズします。Web/PWA と Tauri は同じ Svelte UI を使います。
 
 Web/PWA ではファイル picker と PWA manifest の File Handling 宣言を用います。Android Chrome 向けに manifest icon を追加しました。macOS Chrome ではインストール、オフライン起動、picker からの読込、コピーを手動確認しました。Android 向け HTTPS サイトは未公開のため、端末上のインストール・ファイル選択は未検証です。OS の Open With に PWA が候補表示されますが、macOS の関連付け起動からファイルがアプリに渡ることは未確認です。Tauri macOS はネイティブ picker とテキスト読込を確認しました。詳細は [互換性メモ](docs/platform-compatibility.md) と [課題](issues.md) を参照してください。
