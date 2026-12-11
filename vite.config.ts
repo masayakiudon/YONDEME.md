@@ -39,7 +39,8 @@ export default defineConfig(({ mode }) => {
             accept: {
               'text/markdown': ['.md', '.markdown'],
               'text/plain': ['.txt'],
-              'application/json': ['.json']
+              'application/json': ['.json'],
+              'text/csv': ['.csv']
             }
           }]
         }

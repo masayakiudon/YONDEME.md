@@ -7,6 +7,24 @@
   import MarkdownIt from 'markdown-it';
   import taskLists from 'markdown-it-task-lists';
   import DOMPurify from 'dompurify';
+  import { parseCsv } from './csv';
+
+  const documentExtensions = ['md', 'markdown', 'txt', 'json', 'csv'];
+  const acceptedExtensions = documentExtensions.map((extension) => '.' + extension);
+
+  function documentKind(name: string): 'markdown' | 'csv' | 'text' {
+    if (/\.(md|markdown)$/i.test(name)) return 'markdown';
+    if (/\.csv$/i.test(name)) return 'csv';
+    return 'text';
+  }
+
+  function csvPreview(text: string) {
+    try {
+      return parseCsv(text);
+    } catch {
+      return null;
+    }
+  }
 
   type Document = { id: string; name: string; text: string };
   type Palette = {
@@ -91,7 +109,12 @@
   let fileInput: HTMLInputElement;
   $: active = documents.find((doc) => doc.id === activeId) ?? documents[0];
   $: selectedPalette = palettes.find((palette) => palette.id === selectedPaletteId) ?? palettes[0];
-  $: rendered = DOMPurify.sanitize(parser.render(active?.text ?? ''), { USE_PROFILES: { html: true } });
+  $: kind = active ? documentKind(active.name) : 'text';
+  $: visibleMode = kind === 'text' ? 'source' : mode;
+  $: rendered = kind === 'markdown' && visibleMode === 'preview'
+    ? DOMPurify.sanitize(parser.render(active?.text ?? ''), { USE_PROFILES: { html: true } })
+    : '';
+  $: csvRows = kind === 'csv' && visibleMode === 'preview' ? csvPreview(active?.text ?? '') : [];
   $: if (typeof document !== 'undefined' && selectedPalette) {
     for (const [variable, value] of Object.entries(selectedPalette.variables)) {
       document.documentElement.style.setProperty(variable, value);
@@ -175,7 +198,7 @@
         multiple: true,
         directory: false,
         // Android's document picker cannot filter by file extension reliably.
-        filters: isAndroidTauri ? [] : [{ name: 'Documents', extensions: ['md', 'markdown', 'txt', 'json'] }]
+        filters: isAndroidTauri ? [] : [{ name: 'Documents', extensions: documentExtensions }]
       });
       if (!selected) return;
       const paths = Array.isArray(selected) ? selected : [selected];
@@ -219,7 +242,7 @@
       }
     }
 
-    if (/\.(md|markdown|txt|json)$/i.test(candidate)) return candidate;
+    if (acceptedExtensions.some((extension) => candidate.toLowerCase().endsWith(extension))) return candidate;
     // Some providers expose an opaque document ID instead of a filename.
     if (path.startsWith('content://') && !/\.[a-z0-9]{1,8}$/i.test(candidate)) return 'Markdown.md';
     return candidate || 'Document';
@@ -229,8 +252,7 @@
     let opened = 0;
     notice = '';
     for (const file of files) {
-      const extension = file.name.split('.').pop()?.toLowerCase();
-      if (!['md', 'markdown', 'txt', 'json'].includes(extension ?? '')) continue;
+      if (!acceptedExtensions.some((extension) => file.name.toLowerCase().endsWith(extension))) continue;
       const existing = documents.find((doc) => doc.name === file.name);
       const doc = existing ?? { id: createDocumentId(), name: file.name, text: file.text };
       if (existing) {
@@ -239,16 +261,16 @@
         documents = [...documents, doc];
       }
       activeId = doc.id;
-      mode = extension === 'md' || extension === 'markdown' ? 'preview' : 'source';
+      if (documentKind(file.name) !== 'text') mode = 'preview';
       opened++;
     }
-    if (!opened && files.length) notice = '対応しているのは .md、.markdown、.txt、.json です';
+    if (!opened && files.length) notice = '対応しているのは ' + acceptedExtensions.join('、') + ' です';
   }
 
   async function copySource() {
     try {
       await navigator.clipboard.writeText(active?.text ?? '');
-      notice = 'Markdown 原文をコピーしました';
+      notice = '原文をコピーしました';
     } catch (error) {
       notice = `コピーできませんでした: ${String(error)}`;
     }
@@ -323,8 +345,8 @@
               </button>
             {/each}
           </div>
-          <h2 class="settings-section-title table-settings-title">Markdown 表の表示</h2>
-          <div class="table-mode-options" role="group" aria-label="Markdown 表の表示方法">
+          <h2 class="settings-section-title table-settings-title">表の表示</h2>
+          <div class="table-mode-options" role="group" aria-label="表の表示方法">
             <button class:selected={tableMode === 'fit'} aria-pressed={tableMode === 'fit'} onclick={() => selectTableMode('fit')}>画面幅に収める</button>
             <button class:selected={tableMode === 'scroll'} aria-pressed={tableMode === 'scroll'} onclick={() => selectTableMode('scroll')}>表を横スクロール</button>
           </div>
@@ -332,7 +354,7 @@
       {/if}
     </div>
     <button class="open-button" onclick={chooseFiles}>ファイルを開く</button>
-    <input bind:this={fileInput} type="file" accept=".md,.markdown,.txt,.json" multiple hidden onchange={(event) => openFiles(event.currentTarget.files)} />
+    <input bind:this={fileInput} type="file" accept={acceptedExtensions.join(',')} multiple hidden onchange={(event) => openFiles(event.currentTarget.files)} />
     <nav class="file-list">
       {#each documents as doc (doc.id)}
         <div class:active={doc.id === activeId} class="file-row">
@@ -351,20 +373,38 @@
       <div class="toolbar-actions">
         <button onclick={copySource}>原文をコピー</button>
         <div class="segmented" aria-label="表示モード">
-          <button class:selected={mode === 'source'} onclick={() => (mode = 'source')}>Source</button>
-          <button class:selected={mode === 'preview'} onclick={() => (mode = 'preview')}>Preview</button>
+          <button class:selected={visibleMode === 'source'} onclick={() => (mode = 'source')}>Source</button>
+          <button class:selected={visibleMode === 'preview'} disabled={kind === 'text'} onclick={() => (mode = 'preview')}>Preview</button>
         </div>
       </div>
     </header>
     {#if notice}<p class="notice" role="status">{notice}</p>{/if}
     {#if active}
-      {#if mode === 'source'}
-        <textarea class="source-view" readonly value={active.text} aria-label="Markdown 原文"></textarea>
+      {#if visibleMode === 'source'}
+        <textarea class="source-view" readonly value={active.text} aria-label="原文"></textarea>
+      {:else if kind === 'csv'}
+        <article class:tables-fit={tableMode === 'fit'} class="document-view markdown-body csv-view">
+          {#if csvRows === null}
+            <p role="status">CSV を表にできませんでした。Source で原文を確認できます。</p>
+          {:else if csvRows.length === 0}
+            <p>CSV にデータがありません。</p>
+          {:else}
+            <div class="table-scroll">
+              <table aria-label="CSV プレビュー">
+                <tbody>
+                  {#each csvRows as row}
+                    <tr>{#each row as cell}<td>{cell}</td>{/each}</tr>
+                  {/each}
+                </tbody>
+              </table>
+            </div>
+          {/if}
+        </article>
       {:else}
         <article class:tables-fit={tableMode === 'fit'} class="document-view markdown-body">{@html rendered}</article>
       {/if}
     {:else}
-      <div class="empty-state"><h1>文書を開く</h1><p>Markdown、テキスト、JSON ファイルを選択してください。</p><button class="open-button" onclick={chooseFiles}>ファイルを選ぶ</button></div>
+      <div class="empty-state"><h1>文書を開く</h1><p>Markdown、テキスト、JSON、CSV ファイルを選択してください。</p><button class="open-button" onclick={chooseFiles}>ファイルを選ぶ</button></div>
     {/if}
   </main>
 </div>
