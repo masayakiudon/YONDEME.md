@@ -1,4 +1,4 @@
-export function parseCsv(source: string): string[][] {
+export function parseDelimited(source: string, delimiter: ',' | '\t'): string[][] {
   const text = source.replace(/^\uFEFF/, '');
   if (!text) return [];
 
@@ -24,7 +24,7 @@ export function parseCsv(source: string): string[][] {
       } else {
         state = 'closed';
       }
-    } else if (char === ',') {
+    } else if (char === delimiter) {
       endField();
     } else if (char === '\r' || char === '\n') {
       endField();
@@ -34,13 +34,13 @@ export function parseCsv(source: string): string[][] {
     } else if (char === '"' && state === 'unquoted' && field === '') {
       state = 'quoted';
     } else if (char === '"' || state === 'closed') {
-      throw new Error('Unexpected character outside a quoted CSV field');
+      throw new Error('Unexpected character outside a quoted field');
     } else {
       field += char;
     }
   }
 
-  if (state === 'quoted') throw new Error('Unclosed quoted CSV field');
+  if (state === 'quoted') throw new Error('Unclosed quoted field');
   if (row.length || field || state === 'closed') {
     endField();
     rows.push(row);

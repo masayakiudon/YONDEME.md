@@ -53,14 +53,14 @@ LANのHTTPプレビューが白画面になる場合は、最新コードで `np
 
 LAN内の通常のHTTPアドレスではPWAのインストールやService Workerによるオフライン動作は確認できません。Chromeで「インストールできません」と表示されるのはこのためです。これらも試すには、端末が信頼する証明書を使ったHTTPS配信が必要です（`localhost` は開発用の例外ですが、別端末からMacのIPアドレスへ接続する場合は該当しません）。
 
-Android向けAPK (arm64-v8a、Android 7.0/API 24以降) は `dist/android/arm64/Yomu-android-arm64-private-test_v0.2.0.apk` です。`npm run build:android:arm64` はこのバージョン付きファイルと、従来名の `Yomu-android-arm64-private-test.apk` の両方を生成します。APKをUSB等で端末へ移し、ファイルアプリから開いてインストールしてください。Androidの設定で、そのファイルアプリに「不明なアプリのインストール」を許可する必要があります。APKとローカル署名鍵はGit管理・GitHub Release対象外です。GitHub Preview 2に添付した旧APKとは署名鍵が異なるため、旧APKを使っている場合は先にYomuをアンインストールしてから入れてください。
+Android向けAPK (arm64-v8a、Android 7.0/API 24以降) は `dist/android/arm64/Yomu-android-arm64-private-test_v0.3.0.apk` です。`npm run build:android:arm64` はこのバージョン付きファイルと、従来名の `Yomu-android-arm64-private-test.apk` の両方を生成します。APKをUSB等で端末へ移し、ファイルアプリから開いてインストールしてください。Androidの設定で、そのファイルアプリに「不明なアプリのインストール」を許可する必要があります。APKとローカル署名鍵はGit管理・GitHub Release対象外です。GitHub Preview 2に添付した旧APKとは署名鍵が異なるため、旧APKを使っている場合は先にYomuをアンインストールしてから入れてください。
 
-Android ではアプリ内の「ファイルを開く」から CSV を選べます。ファイルアプリから開けるかは、ファイルアプリが渡す MIME タイプや URI によって異なります。
+Android ではアプリ内の「ファイルを開く」から CSV / TSV を選べます。ファイルアプリから開けるかは、ファイルアプリが渡す MIME タイプや URI によって異なります。
 
 Android のインストールと実機確認項目は [Android 配布・確認手順](docs/android-pwa-verification.md) を参照してください。
 
 ## PoC の範囲
 
-複数の `.md` / `.markdown` / `.txt` / `.json` / `.csv` ファイルを読み取り専用で開けます。Markdown と CSV は Source / Preview を切り替えられます。UTF-8 の CSV は「ファイルを開く」から選ぶと表で表示し、先頭行もデータとして扱います。Markdown プレビューは HTML を無効にした markdown-it の出力を DOMPurify でサニタイズします。Web/PWA と Tauri は同じ Svelte UI を使います。
+複数の `.md` / `.markdown` / `.txt` / `.json` / `.csv` / `.tsv` ファイルを読み取り専用で開けます。Markdown、CSV、TSV は Source / Preview を切り替えられます。UTF-8 の CSV / TSV は「ファイルを開く」から選ぶと表で表示し、先頭行もデータとして扱います。どの形式も共通の表表示で、横スクロール時は画面幅の3倍まで、画面幅に収めるときはプレビュー幅に合わせます。Markdown プレビューは HTML を無効にした markdown-it の出力を DOMPurify でサニタイズします。Web/PWA と Tauri は同じ Svelte UI を使います。
 
 Web/PWA ではファイル picker と PWA manifest の File Handling 宣言を用います。Android Chrome 向けに manifest icon を追加しました。macOS Chrome ではインストール、オフライン起動、picker からの読込、コピーを手動確認しました。Android 向け HTTPS サイトは未公開のため、端末上のインストール・ファイル選択は未検証です。OS の Open With に PWA が候補表示されますが、macOS の関連付け起動からファイルがアプリに渡ることは未確認です。Tauri macOS はネイティブ picker とテキスト読込を確認しました。詳細は [互換性メモ](docs/platform-compatibility.md) と [課題](issues.md) を参照してください。

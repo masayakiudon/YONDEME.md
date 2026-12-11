@@ -4,25 +4,31 @@
   import { listen } from '@tauri-apps/api/event';
   import { open } from '@tauri-apps/plugin-dialog';
   import { readTextFile } from '@tauri-apps/plugin-fs';
-  import MarkdownIt from 'markdown-it';
-  import taskLists from 'markdown-it-task-lists';
   import DOMPurify from 'dompurify';
-  import { parseCsv } from './csv';
+  import { parseDelimited } from './delimited';
+  import { renderMarkdown, renderDelimitedTable } from './preview';
+  import { keepTableWidths } from './table-layout';
 
-  const documentExtensions = ['md', 'markdown', 'txt', 'json', 'csv'];
+  const documentExtensions = ['md', 'markdown', 'txt', 'json', 'csv', 'tsv'];
   const acceptedExtensions = documentExtensions.map((extension) => '.' + extension);
 
-  function documentKind(name: string): 'markdown' | 'csv' | 'text' {
+  function documentKind(name: string): 'markdown' | 'csv' | 'tsv' | 'text' {
     if (/\.(md|markdown)$/i.test(name)) return 'markdown';
     if (/\.csv$/i.test(name)) return 'csv';
+    if (/\.tsv$/i.test(name)) return 'tsv';
     return 'text';
   }
 
-  function csvPreview(text: string) {
+  function previewDocument(kind: ReturnType<typeof documentKind>, text: string) {
+    if (kind === 'markdown') return { html: renderMarkdown(text), message: '', error: false };
+    const label = kind.toUpperCase();
     try {
-      return parseCsv(text);
+      const rows = parseDelimited(text, kind === 'tsv' ? '\t' : ',');
+      return rows.length
+        ? { html: renderDelimitedTable(rows), message: '', error: false }
+        : { html: '', message: label + ' にデータがありません。', error: false };
     } catch {
-      return null;
+      return { html: '', message: label + ' を表にできませんでした。Source で原文を確認できます。', error: true };
     }
   }
 
@@ -34,11 +40,6 @@
     variables: Record<string, string>;
   };
 
-  const parser = new MarkdownIt({ html: false, linkify: true, breaks: false }).use(taskLists, { enabled: false });
-  parser.renderer.rules.table_open = (tokens, index, options, _env, renderer) =>
-    `<div class="table-scroll">${renderer.renderToken(tokens, index, options)}`;
-  parser.renderer.rules.table_close = (tokens, index, options, _env, renderer) =>
-    `${renderer.renderToken(tokens, index, options)}</div>`;
   const sample = `# Yomu\n\nローカル文書を軽快に読むための **Markdown ビューア** です。\n\n## 主な記法\n\n- 箇条書きとチェックリスト\n- インラインコード: \`npm run dev\`\n- [Markdown](https://commonmark.org/) リンク\n\n| 機能 | 状態 |\n| --- | --- |\n| Source / Preview | 試作中 |\n| 表の横スクロール | 対応 |\n\n\u0060\u0060\u0060ts\nconst viewer = "local-first";\n\u0060\u0060\u0060\n`;
   const palettes: Palette[] = [
     {
@@ -111,10 +112,8 @@
   $: selectedPalette = palettes.find((palette) => palette.id === selectedPaletteId) ?? palettes[0];
   $: kind = active ? documentKind(active.name) : 'text';
   $: visibleMode = kind === 'text' ? 'source' : mode;
-  $: rendered = kind === 'markdown' && visibleMode === 'preview'
-    ? DOMPurify.sanitize(parser.render(active?.text ?? ''), { USE_PROFILES: { html: true } })
-    : '';
-  $: csvRows = kind === 'csv' && visibleMode === 'preview' ? csvPreview(active?.text ?? '') : [];
+  $: preview = active && visibleMode === 'preview' ? previewDocument(kind, active.text) : null;
+  $: rendered = preview?.html ? DOMPurify.sanitize(preview.html, { USE_PROFILES: { html: true } }) : '';
   $: if (typeof document !== 'undefined' && selectedPalette) {
     for (const [variable, value] of Object.entries(selectedPalette.variables)) {
       document.documentElement.style.setProperty(variable, value);
@@ -187,7 +186,7 @@
   }
 
   async function chooseFiles() {
-    document.body.classList.remove('show-files');
+    sidebarOpen = false;
     if (!isTauri()) {
       fileInput.click();
       return;
@@ -298,6 +297,8 @@
 
   function selectTableMode(mode: 'fit' | 'scroll') {
     tableMode = mode;
+    settingsOpen = false;
+    sidebarOpen = false;
     try {
       localStorage.setItem('yomu-table-mode', mode);
     } catch {
@@ -382,29 +383,19 @@
     {#if active}
       {#if visibleMode === 'source'}
         <textarea class="source-view" readonly value={active.text} aria-label="原文"></textarea>
-      {:else if kind === 'csv'}
-        <article class:tables-fit={tableMode === 'fit'} class="document-view markdown-body csv-view">
-          {#if csvRows === null}
-            <p role="status">CSV を表にできませんでした。Source で原文を確認できます。</p>
-          {:else if csvRows.length === 0}
-            <p>CSV にデータがありません。</p>
+      {:else}
+        <article class:tables-fit={tableMode === 'fit'} class="document-view markdown-body" use:keepTableWidths={{ rendered, tableMode }}>
+          {#if preview?.error}
+            <p role="status">{preview.message}</p>
+          {:else if preview?.message}
+            <p>{preview.message}</p>
           {:else}
-            <div class="table-scroll">
-              <table aria-label="CSV プレビュー">
-                <tbody>
-                  {#each csvRows as row}
-                    <tr>{#each row as cell}<td>{cell}</td>{/each}</tr>
-                  {/each}
-                </tbody>
-              </table>
-            </div>
+            {@html rendered}
           {/if}
         </article>
-      {:else}
-        <article class:tables-fit={tableMode === 'fit'} class="document-view markdown-body">{@html rendered}</article>
       {/if}
     {:else}
-      <div class="empty-state"><h1>文書を開く</h1><p>Markdown、テキスト、JSON、CSV ファイルを選択してください。</p><button class="open-button" onclick={chooseFiles}>ファイルを選ぶ</button></div>
+      <div class="empty-state"><h1>文書を開く</h1><p>Markdown、テキスト、JSON、CSV、TSV ファイルを選択してください。</p><button class="open-button" onclick={chooseFiles}>ファイルを選ぶ</button></div>
     {/if}
   </main>
 </div>

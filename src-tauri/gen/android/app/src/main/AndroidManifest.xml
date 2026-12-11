@@ -29,6 +29,7 @@
                 <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathPattern=".*\\.md" />
                 <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathPattern=".*\\.markdown" />
                 <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathPattern=".*\\.csv" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathPattern=".*\\.tsv" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -37,6 +38,7 @@
                 <data android:scheme="content" android:host="*" android:pathPattern=".*\\.md" />
                 <data android:scheme="content" android:host="*" android:pathPattern=".*\\.markdown" />
                 <data android:scheme="content" android:host="*" android:pathPattern=".*\\.csv" />
+                <data android:scheme="content" android:host="*" android:pathPattern=".*\\.tsv" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -46,6 +48,7 @@
                 <data android:mimeType="text/x-markdown" />
                 <data android:mimeType="application/markdown" />
                 <data android:mimeType="text/csv" />
+                <data android:mimeType="text/tab-separated-values" />
             </intent-filter>
         </activity>
 

@@ -40,7 +40,8 @@ export default defineConfig(({ mode }) => {
               'text/markdown': ['.md', '.markdown'],
               'text/plain': ['.txt'],
               'application/json': ['.json'],
-              'text/csv': ['.csv']
+              'text/csv': ['.csv'],
+              'text/tab-separated-values': ['.tsv']
             }
           }]
         }

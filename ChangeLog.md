@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use one table renderer and width setting for Markdown, CSV, and new TSV previews. Cap horizontal tables at three viewport widths and fix fit mode for wide tables. Bump to 0.3.0.
+
 - Register Android Yomu as a viewer for CSV documents opened by compatible file managers.
 
 - Add read-only UTF-8 CSV support with a scrollable table preview and raw source view. Bump the app version to 0.2.0.
