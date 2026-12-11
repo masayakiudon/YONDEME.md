@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Register Android Yomu as a viewer for CSV documents opened by compatible file managers.
+
 - Add read-only UTF-8 CSV support with a scrollable table preview and raw source view. Bump the app version to 0.2.0.
 
 - Bump app and distributable version to 0.1.1; cap scrollable Markdown tables at three viewport widths inside a dedicated horizontal scroller.
