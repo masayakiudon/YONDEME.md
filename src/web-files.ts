@@ -22,7 +22,11 @@ export type FilePickerWindow = Window & {
 
 export const webDocumentTypes = fileTypes;
 
-export async function readUtf8(file: File): Promise<string> {
+export function decodeUtf8(bytes: BufferSource): string {
   // Retain the BOM and reject invalid UTF-8 rather than silently changing it.
-  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer());
+  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+}
+
+export async function readUtf8(file: File): Promise<string> {
+  return decodeUtf8(await file.arrayBuffer());
 }

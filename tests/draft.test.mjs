@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createDraft, encodeDraft, isDirty, markSaved } from '../src/draft.ts';
-import { readUtf8 } from '../src/web-files.ts';
+import { decodeUtf8, readUtf8 } from '../src/web-files.ts';
 
 test('opening and undoing text are clean, with a byte-equivalent unedited copy', () => {
   const raw = '\uFEFF名前\r\n東京\n大阪\r';
@@ -31,4 +31,10 @@ test('a successful explicit save clears only the exact submitted text', () => {
 test('opening a browser file keeps its BOM and rejects damaged UTF-8', async () => {
   assert.equal(await readUtf8(new File(['\uFEFF東京'], 'test.txt')), '\uFEFF東京');
   await assert.rejects(readUtf8(new File([Uint8Array.of(0xff, 0xfe)], 'test.txt')), TypeError);
+});
+
+test('native selected-file bytes preserve UTF-8 BOM before an explicit write', () => {
+  const bytes = Uint8Array.of(0xef, 0xbb, 0xbf, 0x78, 0x0d, 0x0a);
+  const open = createDraft(decodeUtf8(bytes));
+  assert.equal(encodeDraft({ ...open, text: 'y\n' }), '\uFEFFy\r\n');
 });

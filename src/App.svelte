@@ -3,13 +3,13 @@
   import { invoke, isTauri } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { open, save } from '@tauri-apps/plugin-dialog';
-  import { readTextFile, writeTextFile } from '@tauri-apps/plugin-fs';
+  import { readFile, writeTextFile } from '@tauri-apps/plugin-fs';
   import DOMPurify from 'dompurify';
   import { parseDelimited } from './delimited';
   import { renderMarkdown, renderDelimitedTable } from './preview';
   import { keepTableWidths } from './table-layout';
   import { createDraft, encodeDraft, isDirty, markSaved, type Draft } from './draft';
-  import { readUtf8, webDocumentTypes, type FilePickerWindow } from './web-files';
+  import { decodeUtf8, readUtf8, webDocumentTypes, type FilePickerWindow } from './web-files';
 
   const documentExtensions = ['md', 'markdown', 'txt', 'json', 'csv', 'tsv'];
   const acceptedExtensions = documentExtensions.map((extension) => '.' + extension);
@@ -275,7 +275,7 @@
 
   async function readNativeDocument(path: string): Promise<OpenedDocument> {
     const info = await describeNativeFile(path);
-    return { name: info.name, raw: await readTextFile(path), target: { kind: 'native', path, writable: info.writable } };
+    return { name: info.name, raw: decodeUtf8(await readFile(path)), target: { kind: 'native', path, writable: info.writable } };
   }
 
   function nativeIdentity(path: string) {
@@ -330,7 +330,7 @@
   }
 
   async function readTarget(target: Target) {
-    return target.kind === 'native' ? readTextFile(target.path) : readUtf8(await target.handle.getFile());
+    return target.kind === 'native' ? decodeUtf8(await readFile(target.path)) : readUtf8(await target.handle.getFile());
   }
 
   async function writeTarget(target: Target, raw: string) {
