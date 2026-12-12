@@ -4,7 +4,8 @@ import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 
 const root = process.cwd();
-const source = readFileSync('public/icon.svg', 'utf8');
+const master = resolve('docs/images/yomu-icon.svg');
+const source = readFileSync(master, 'utf8');
 const glyph = source.match(/<g fill="([^"]+)">([\s\S]*?)<\/g>/);
 const background = source.match(/<rect[^>]+fill="([^"]+)"\/>/);
 if (!glyph || !background) throw Error('Expected a background rect and a single glyph group in public/icon.svg');
@@ -16,13 +17,14 @@ const apple = resolve('src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset');
 const cli = resolve('node_modules/@tauri-apps/cli/tauri.js');
 function generate(dir, args) {
   mkdirSync(dir);
-  const run = spawnSync(process.execPath, [cli, 'icon', resolve('public/icon.svg'), '-o', dir, ...args], { cwd: root, stdio: 'inherit' });
+  const run = spawnSync(process.execPath, [cli, 'icon', master, '-o', dir, ...args], { cwd: root, stdio: 'inherit' });
   if (run.error) throw run.error;
   if (run.status !== 0) throw Error('Tauri icon generation failed');
 }
 try {
   generate(native, ['--ios-color', background[1]]);
   generate(web, ['-p', '192', '-p', '512']);
+  cpSync(master, 'public/icon.svg');
   for (const size of [192, 512]) cpSync(join(web, `${size}x${size}.png`), `public/icon-${size}.png`);
   cpSync(native, 'src-tauri/icons', { recursive: true });
   cpSync(join(native, 'ios'), apple, { recursive: true });

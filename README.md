@@ -20,7 +20,7 @@ npm run build:pwa
 
 Tauri 開発版は `npm run tauri dev` で起動します。Android/iOS を含む各ターゲットの前提条件は [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) を参照してください。
 
-アプリアイコンの原本は `public/icon.svg` です。変更後に `node scripts/update-icons.mjs` を実行すると、Web/PWA と各 OS 向けの素材を再生成できます。
+アプリアイコンの原本は `docs/images/yomu-icon.svg` です。変更後に `node scripts/update-icons.mjs` を実行すると、Web/PWA と各 OS 向けの素材を再生成できます。
 
 ビルド成果物は `dist/` の下に用途別に出力します。
 
@@ -55,7 +55,7 @@ LANのHTTPプレビューが白画面になる場合は、最新コードで `np
 
 LAN内の通常のHTTPアドレスではPWAのインストールやService Workerによるオフライン動作は確認できません。Chromeで「インストールできません」と表示されるのはこのためです。これらも試すには、端末が信頼する証明書を使ったHTTPS配信が必要です（`localhost` は開発用の例外ですが、別端末からMacのIPアドレスへ接続する場合は該当しません）。
 
-Android向けAPK (arm64-v8a、Android 7.0/API 24以降) は `dist/android/arm64/Yomu-android-arm64-private-test_v0.5.3.apk` です。`npm run build:android:arm64` はこのバージョン付きファイルと、従来名の `Yomu-android-arm64-private-test.apk` の両方を生成します。APKをUSB等で端末へ移し、ファイルアプリから開いてインストールしてください。Androidの設定で、そのファイルアプリに「不明なアプリのインストール」を許可する必要があります。APKとローカル署名鍵はGit管理・GitHub Release対象外です。GitHub Preview 2に添付した旧APKとは署名鍵が異なるため、旧APKを使っている場合は先にYomuをアンインストールしてから入れてください。
+Android向けAPK (arm64-v8a、Android 7.0/API 24以降) は `dist/android/arm64/Yomu-android-arm64-private-test_v0.5.4.apk` です。`npm run build:android:arm64` はこのバージョン付きファイルと、従来名の `Yomu-android-arm64-private-test.apk` の両方を生成します。APKをUSB等で端末へ移し、ファイルアプリから開いてインストールしてください。Androidの設定で、そのファイルアプリに「不明なアプリのインストール」を許可する必要があります。APKとローカル署名鍵はGit管理・GitHub Release対象外です。GitHub Preview 2に添付した旧APKとは署名鍵が異なるため、旧APKを使っている場合は先にYomuをアンインストールしてから入れてください。
 
 Android ではアプリ内の「ファイルを開く」から CSV / TSV を選べます。ファイルアプリから開けるかは、ファイルアプリが渡す MIME タイプや URI によって異なります。
 
