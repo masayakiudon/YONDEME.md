@@ -150,14 +150,14 @@
 			name = Frameworks;
 			sourceTree = "<group>";
 		};
-		"TEMP_7A4C5F95-1554-4CC1-8175-515A5A245912" /* x86_64 */ = {
+		"TEMP_5D79A173-0A6C-4D81-A880-B2C90BC20503" /* x86_64 */ = {
 			isa = PBXGroup;
 			children = (
 			);
 			path = x86_64;
 			sourceTree = "<group>";
 		};
-		"TEMP_97EB6B30-7A1C-4B3F-B5BA-3EF2881B29A5" /* arm64 */ = {
+		"TEMP_8B990C96-AB78-4C8D-B123-3C6B5574778A" /* arm64 */ = {
 			isa = PBXGroup;
 			children = (
 			);

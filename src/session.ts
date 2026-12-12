@@ -1,4 +1,5 @@
 import { createDraft, isDirty, type Draft } from './draft.ts';
+import type { PreviewPosition } from './preview-scroll.ts';
 
 export type Target = { kind: 'native'; path: string; writable: boolean } |
   { kind: 'browser'; handle: FileSystemFileHandle };
@@ -10,6 +11,7 @@ export type PreviewEdit = {
   column: number;
   initial: string;
   value: string;
+  position?: PreviewPosition;
 };
 
 type TabSnapshot = {

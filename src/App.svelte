@@ -8,6 +8,7 @@
   import { parseDelimited, replaceDelimitedCell } from './delimited';
   import { renderMarkdown, renderDelimitedTable } from './preview';
   import { keepTableWidths } from './table-layout';
+  import { holdPreviewPosition, readPreviewPosition } from './preview-scroll';
   import { createDraft, encodeDraft, isDirty, markSaved, type Draft } from './draft';
   import { decodeUtf8, readUtf8, webDocumentTypes, type FilePickerWindow } from './web-files';
   import { loadSession, restoreTab, snapshotTab, writeSession, type PreviewEdit, type Session, type Target } from './session';
@@ -128,6 +129,8 @@
   let previewPermissions: Record<PreviewFormat, boolean> = { plain: false, markdown: false, json: false, table: false };
   let previewEdit: PreviewEdit | null = null;
   let previewError = '';
+  let previewArticle: HTMLElement | undefined;
+  let stopPreviewScroll: (() => void) | undefined;
   let sessionReady = false;
   let sessionTimer: number | undefined;
   let storageFailed = false;
@@ -592,18 +595,19 @@
     if (!active || visibleMode !== 'preview') return;
     if (previewEdit) {
       if (previewEdit.id !== active.id) notice = '別のタブに編集中の箇所があります。先に確定または取り消してください。';
-      else document.querySelector<HTMLTextAreaElement>('.preview-editor textarea')?.focus();
+      else document.querySelector<HTMLTextAreaElement>('.preview-editor textarea')?.focus({ preventScroll: true });
       return;
     }
+    stopPreviewScroll?.();
+    const position = previewArticle ? readPreviewPosition(previewArticle) : undefined;
     if (kind === 'plain' && previewPermissions.plain) {
       previewEdit = { id: active.id, kind, row: 0, column: 0,
-        initial: active.draft.text, value: active.draft.text };
+        initial: active.draft.text, value: active.draft.text, position };
     } else if (cell && (kind === 'csv' || kind === 'tsv') && previewPermissions.table) {
       const [row, column] = (cell.dataset.yomuCell ?? '').split(':').map(Number);
       const value = parseDelimited(active.draft.text, kind === 'tsv' ? '\t' : ',')[row]?.[column];
       if (value === undefined) return;
-      cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      previewEdit = { id: active.id, kind, row, column, initial: value, value };
+      previewEdit = { id: active.id, kind, row, column, initial: value, value, position };
     }
     previewError = '';
   }
@@ -631,12 +635,20 @@
   }
 
   function cancelPreviewEdit() {
+    const edit = previewEdit;
+    const view = previewArticle;
     previewEdit = null;
     previewError = '';
     flushSession();
+    if (!edit || !view) return;
+    stopPreviewScroll?.();
+    const restore = holdPreviewPosition(view, edit.position ?? readPreviewPosition(view),
+      () => !previewEdit && active?.id === edit.id && visibleMode === 'preview' && previewArticle === view);
+    stopPreviewScroll = restore.stop;
+    void tick().then(restore.restore);
   }
 
-  async function confirmPreviewEdit() {
+  function confirmPreviewEdit() {
     if (!previewEdit || previewEdit.id !== active?.id) return;
     const edit = previewEdit;
     try {
@@ -644,11 +656,6 @@
         : replaceDelimitedCell(active.draft.text, edit.kind === 'tsv' ? '\t' : ',', edit.row, edit.column, edit.value);
       editSource(edit.id, text);
       cancelPreviewEdit();
-      await tick();
-      if (edit.kind !== 'plain') {
-        document.querySelector<HTMLElement>('[data-yomu-cell="' + edit.row + ':' + edit.column + '"]')
-          ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      }
     } catch {
       previewError = edit.kind === 'tsv' ? 'TSVのセルには改行やタブを入れられません。' : 'セルを編集できませんでした。Sourceを確認してください。';
     }
@@ -818,7 +825,7 @@
             autocapitalize="off" autocomplete="off" oninput={(event) => editSource(active.id, event.currentTarget.value)}></textarea>
         {/key}
       {:else}
-        <article class:tables-fit={tableMode === 'fit'} class="document-view markdown-body"
+        <article bind:this={previewArticle} class:tables-fit={tableMode === 'fit'} class="document-view markdown-body"
           use:keepTableWidths={{ rendered, tableMode }} use:previewActions>
           {#if kind === 'plain'}
             {#if previewPermissions.plain}<button class="plain-edit-button" data-yomu-plain type="button">本文を編集</button>{/if}

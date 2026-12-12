@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve both preview scroll offsets when confirming or canceling a cell edit, including during mobile keyboard dismissal. Bump to 0.5.1.
+
 - Add opt-in preview editing for plain text and existing CSV/TSV cells, restore local tabs and pending drafts, and add an iPad build target for 0.5.0.
 
 - Add editable Source, explicit Save and Save As, and dirty-tab indicators with confirmation before discarding a draft. Bump to 0.4.0.
