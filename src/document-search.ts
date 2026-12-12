@@ -83,7 +83,8 @@ export function highlightMatches(hits: PreviewMatch[], current: number, repaintA
 export function showPreviewMatch(root: HTMLElement, hit: PreviewMatch) {
   const rect = toRange(hit).getBoundingClientRect();
   const viewport = root.getBoundingClientRect();
-  if (rect.top < viewport.top + 24 || rect.bottom > viewport.bottom - 24) {
+  const topInset = root.classList.contains('heading-trail-enabled') ? 38 : 24;
+  if (rect.top < viewport.top + topInset || rect.bottom > viewport.bottom - 24) {
     root.scrollTop += rect.top - viewport.top - (viewport.height - rect.height) / 2;
   }
   const table = hit.first.parentElement?.closest<HTMLElement>('.table-scroll');

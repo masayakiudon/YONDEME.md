@@ -9,6 +9,7 @@
   import { renderMarkdown, renderDelimitedTable } from './preview';
   import { readDocumentPosition, restoreDocumentPosition } from './document-position';
   import { clearSearchHighlights, findPreview, findText, highlightMatches, showPreviewMatch, showSourceMatch, type PreviewMatch, type TextMatch } from './document-search';
+  import { trackHeadingTrail, type HeadingTrail } from './heading-trail';
   import { scrollFileName } from './file-name-scroll';
   import { keepTableWidths } from './table-layout';
   import { holdPreviewPosition, readPreviewPosition } from './preview-scroll';
@@ -121,6 +122,11 @@
   let mode: 'preview' | 'source' = 'preview';
   let selectedPaletteId = 'red';
   let tableMode: 'fit' | 'scroll' = 'scroll';
+  let headingTrailEnabled = false;
+  let headingDepth = 2;
+  let headingText: HeadingTrail | undefined;
+  let headingOwner = '';
+  const headingDepths = [1, 2, 3, 4, 5, 6];
   let settingsOpen = false;
   let sidebarOpen = false;
   let notice = '';
@@ -218,6 +224,9 @@
       if (storedPalette && palettes.some((palette) => palette.id === storedPalette)) selectedPaletteId = storedPalette;
       const storedTableMode = localStorage.getItem('yomu-table-mode');
       if (storedTableMode === 'fit' || storedTableMode === 'scroll') tableMode = storedTableMode;
+      const heading = JSON.parse(localStorage.getItem('yomu-heading-trail') ?? '{}');
+      headingTrailEnabled = heading?.enabled === true;
+      if (headingDepths.includes(heading?.depth)) headingDepth = heading.depth;
       const settings = JSON.parse(localStorage.getItem('yomu-preview-edit-permissions') ?? '{}');
       for (const item of previewFormats) previewPermissions[item.id] = settings?.[item.id] === true;
       previewPermissions = { ...previewPermissions };
@@ -694,6 +703,20 @@
     }
   }
 
+  function reportHeading(owner: string, trail?: HeadingTrail) {
+    if (headingOwner === owner && headingText?.parents === trail?.parents && headingText?.current === trail?.current) return;
+    headingOwner = owner;
+    headingText = trail;
+  }
+
+  function saveHeadingSettings(enabled: boolean, depth: number) {
+    headingTrailEnabled = enabled;
+    headingDepth = depth;
+    try {
+      localStorage.setItem('yomu-heading-trail', JSON.stringify({ enabled, depth }));
+    } catch { notice = '見出しの表示設定を端末に保持できませんでした。'; }
+  }
+
   function selectTableMode(mode: 'fit' | 'scroll') {
     tableMode = mode;
     settingsOpen = false;
@@ -857,7 +880,7 @@
         <button class="settings-scrim" aria-label="設定を閉じる" onclick={() => (settingsOpen = false)}></button>
         <section class="palette-menu" aria-label="設定">
           <div class="palette-menu-heading">
-            <div><strong>設定</strong><small>配色と表の表示</small></div>
+            <div><strong>設定</strong><small>配色と文書の表示</small></div>
             <button class="palette-close" aria-label="閉じる" onclick={() => (settingsOpen = false)}>×</button>
           </div>
           <h2 class="settings-section-title">配色プリセット</h2>
@@ -884,6 +907,17 @@
             <button class:selected={tableMode === 'fit'} aria-pressed={tableMode === 'fit'} onclick={() => selectTableMode('fit')}>画面幅に収める</button>
             <button class:selected={tableMode === 'scroll'} aria-pressed={tableMode === 'scroll'} onclick={() => selectTableMode('scroll')}>表を横スクロール</button>
           </div>
+          <fieldset class="heading-settings">
+            <legend>Markdownの見出し</legend>
+            <label><input type="checkbox" checked={headingTrailEnabled}
+              onchange={(event) => saveHeadingSettings(event.currentTarget.checked, headingDepth)} />現在の見出しを表示</label>
+            <label class="heading-depth">表示の深さ
+              <select value={headingDepth} disabled={!headingTrailEnabled}
+                onchange={(event) => saveHeadingSettings(headingTrailEnabled, Number(event.currentTarget.value))}>
+                {#each headingDepths as depth}<option value={depth}>H{depth}まで</option>{/each}
+              </select>
+            </label>
+          </fieldset>
           <fieldset class="preview-settings">
             <legend>プレビューで編集を許可する形式</legend>
             {#each previewFormats as option}
@@ -971,8 +1005,20 @@
             autocapitalize="off" autocomplete="off" oninput={(event) => editSource(active.id, event.currentTarget.value)}></textarea>
         {/key}
       {:else}
-        <article bind:this={previewArticle} class:tables-fit={tableMode === 'fit'} class="document-view markdown-body"
-          use:keepTableWidths={{ rendered, tableMode }} use:previewActions>
+        <div class="preview-shell">
+        {#if kind === 'markdown' && headingTrailEnabled && headingOwner === active.id && headingText}
+          <div class="preview-heading-trail" aria-label="現在の見出し"
+            title={headingText.parents ? headingText.parents + ' › ' + headingText.current : headingText.current}>
+            {#if headingText.parents}
+              <span class="preview-heading-parents">{headingText.parents}</span><span aria-hidden="true">›</span>
+            {/if}
+            <strong>{headingText.current}</strong>
+          </div>
+        {/if}
+        <article bind:this={previewArticle} class:heading-trail-enabled={kind === 'markdown' && headingTrailEnabled}
+          class:tables-fit={tableMode === 'fit'} class="document-view markdown-body"
+          use:keepTableWidths={{ rendered, tableMode }} use:previewActions
+          use:trackHeadingTrail={{ enabled: kind === 'markdown' && headingTrailEnabled, depth: headingDepth, owner: active.id, rendered, report: reportHeading }}>
           {#if kind === 'plain'}
             {#if previewPermissions.plain}<button class="plain-edit-button" data-yomu-plain type="button">本文を編集</button>{/if}
             <pre class="plain-preview" data-yomu-plain={previewPermissions.plain ? '' : undefined}>{active.draft.text}</pre>
@@ -984,6 +1030,7 @@
             {@html rendered}
           {/if}
         </article>
+        </div>
       {/if}
     {:else}
       <div class="empty-state"><h1>文書を開く</h1><p>Markdown、テキスト、JSON、CSV、TSV ファイルを選択してください。</p><button class="open-button" onclick={chooseFiles}>ファイルを選ぶ</button></div>

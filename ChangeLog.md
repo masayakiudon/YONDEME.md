@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add an optional current-section heading trail to Markdown Preview, with a persistent maximum heading level from H1 through H6. Bump to 0.7.0.
+
 - Preserve the reading position when switching Source and Preview, and add in-document search with previous/next matches. Bump to 0.6.0.
 
 - Center the slanted hash mark and balance its crossbars. Keep the icon master under docs/images. Bump to 0.5.4.
