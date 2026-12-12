@@ -5,8 +5,10 @@
   import { open, save } from '@tauri-apps/plugin-dialog';
   import { readFile, writeTextFile } from '@tauri-apps/plugin-fs';
   import DOMPurify from 'dompurify';
-  import { parseDelimited, replaceDelimitedCell } from './delimited';
+  import { parseDelimited, parseDelimitedWithLines, replaceDelimitedCell } from './delimited';
   import { renderMarkdown, renderDelimitedTable } from './preview';
+  import { readDocumentPosition, restoreDocumentPosition } from './document-position';
+  import { clearSearchHighlights, findPreview, findText, highlightMatches, showPreviewMatch, showSourceMatch, type PreviewMatch, type TextMatch } from './document-search';
   import { scrollFileName } from './file-name-scroll';
   import { keepTableWidths } from './table-layout';
   import { holdPreviewPosition, readPreviewPosition } from './preview-scroll';
@@ -29,9 +31,9 @@
     if (kind === 'markdown') return { html: renderMarkdown(text), message: '', error: false };
     const label = kind.toUpperCase();
     try {
-      const rows = parseDelimited(text, kind === 'tsv' ? '\t' : ',');
+      const { rows, lines } = parseDelimitedWithLines(text, kind === 'tsv' ? '\t' : ',');
       return rows.length
-        ? { html: renderDelimitedTable(rows, editable), message: '', error: false }
+        ? { html: renderDelimitedTable(rows, editable, lines), message: '', error: false }
         : { html: '', message: label + ' にデータがありません。', error: false };
     } catch {
       return { html: '', message: label + ' を表にできませんでした。Source で原文を確認できます。', error: true };
@@ -131,6 +133,21 @@
   let previewEdit: PreviewEdit | null = null;
   let previewError = '';
   let previewArticle: HTMLElement | undefined;
+  let sourceArticle: HTMLTextAreaElement | undefined;
+  const horizontalPositions = new Map<string, { source: number; preview: number[] }>();
+  let modeSwitch = 0;
+  let searchOpen = false;
+  let searchQuery = '';
+  let composingSearch = false;
+  let searchInput: HTMLInputElement | undefined;
+  let searchButton: HTMLButtonElement | undefined;
+  let searchTimer: number | undefined;
+  let searchGeneration = 0;
+  let indexedQuery = '';
+  let hitCount = 0;
+  let currentHit = -1;
+  let sourceHits: TextMatch[] = [];
+  let previewHits: PreviewMatch[] = [];
   let stopPreviewScroll: (() => void) | undefined;
   let sessionReady = false;
   let sessionTimer: number | undefined;
@@ -145,6 +162,7 @@
     ? previewDocument(kind, active.draft.text, previewPermissions.table) : null;
   $: if (sessionReady) scheduleSession(documents, activeId, mode, previewEdit);
   $: rendered = preview?.html ? DOMPurify.sanitize(preview.html, { USE_PROFILES: { html: true } }) : '';
+  $: if (searchOpen && !composingSearch) queueSearch(searchQuery, active?.id, active?.draft.text, visibleMode, rendered);
   $: if (typeof document !== 'undefined' && selectedPalette) {
     for (const [variable, value] of Object.entries(selectedPalette.variables)) {
       document.documentElement.style.setProperty(variable, value);
@@ -525,10 +543,112 @@
   }
 
   function keyboard(event: KeyboardEvent) {
+    searchShortcut(event);
+    if (event.defaultPrevented) return;
     if (event.key === 'Escape' && saveMenuOpen) saveMenuOpen = false;
     if (!modal && active && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
       event.preventDefault();
       void saveDocument(event.shiftKey);
+    }
+  }
+
+  function currentView() {
+    return visibleMode === 'source' ? sourceArticle : previewArticle;
+  }
+
+  async function switchMode(next: 'source' | 'preview') {
+    if (!active || next === visibleMode || (next === 'preview' && kind === 'text')) return;
+    const id = active.id;
+    const oldView = currentView();
+    const anchor = oldView && readDocumentPosition(oldView);
+    const offsets = horizontalPositions.get(id) ?? { source: 0, preview: [] };
+    if (sourceArticle && visibleMode === 'source') offsets.source = sourceArticle.scrollLeft;
+    if (previewArticle && visibleMode === 'preview') {
+      offsets.preview = Array.from(previewArticle.querySelectorAll('.table-scroll'), (table) => table.scrollLeft);
+    }
+    horizontalPositions.set(id, offsets);
+    stopPreviewScroll?.();
+    const generation = ++modeSwitch;
+    mode = next;
+    await tick();
+    if (active?.id !== id || generation !== modeSwitch || visibleMode !== next) return;
+    const view = currentView();
+    if (!view || !anchor) return;
+    restoreDocumentPosition(view, anchor);
+    if (next === 'source') view.scrollLeft = offsets.source;
+    else {
+      // Width caps are also applied in an animation frame.
+      requestAnimationFrame(() => {
+        if (currentView() !== view || generation !== modeSwitch) return;
+        restoreDocumentPosition(view, anchor);
+        view.querySelectorAll('.table-scroll').forEach((table, i) => { table.scrollLeft = offsets.preview[i] ?? 0; });
+      });
+    }
+  }
+
+  async function openSearch() {
+    if (!active) return;
+    searchOpen = true;
+    await tick();
+    searchInput?.focus({ preventScroll: true });
+    searchInput?.select();
+  }
+
+  function closeSearch() {
+    searchOpen = false;
+    composingSearch = false;
+    searchQuery = '';
+    indexedQuery = '';
+    hitCount = 0;
+    currentHit = -1;
+    sourceHits = [];
+    previewHits = [];
+    window.clearTimeout(searchTimer);
+    ++searchGeneration;
+    clearSearchHighlights();
+    searchButton?.focus({ preventScroll: true });
+  }
+
+  function queueSearch(query: string, id: string | undefined, _text: string | undefined,
+    display: 'source' | 'preview', _html: string) {
+    window.clearTimeout(searchTimer);
+    const generation = ++searchGeneration;
+    searchTimer = window.setTimeout(async () => {
+      await tick();
+      if (!searchOpen || generation !== searchGeneration || active?.id !== id || visibleMode !== display) return;
+      const jump = query !== indexedQuery;
+      indexedQuery = query;
+      sourceHits = display === 'source' && sourceArticle ? findText(sourceArticle.value, query) : [];
+      previewHits = display === 'preview' && previewArticle ? findPreview(previewArticle, query) : [];
+      hitCount = sourceHits.length + previewHits.length;
+      currentHit = hitCount ? (jump ? 0 : Math.max(0, Math.min(hitCount - 1, currentHit))) : -1;
+      if (display === 'preview') highlightMatches(previewHits, currentHit, true);
+      else clearSearchHighlights();
+      if (jump && hitCount) showHit(0);
+    }, query ? 100 : 0);
+  }
+
+  function showHit(index: number) {
+    if (!hitCount) return;
+    currentHit = (index + hitCount) % hitCount;
+    stopPreviewScroll?.();
+    if (visibleMode === 'source' && sourceArticle && sourceHits[currentHit]) {
+      showSourceMatch(sourceArticle, sourceHits[currentHit]);
+    } else if (visibleMode === 'preview' && previewArticle && previewHits[currentHit]) {
+      highlightMatches(previewHits, currentHit, false);
+      showPreviewMatch(previewArticle, previewHits[currentHit]);
+    }
+  }
+
+  function searchShortcut(event: KeyboardEvent) {
+    if (event.key === 'Escape' && searchOpen && !event.defaultPrevented &&
+        !modal && !(previewEdit?.id === active?.id && visibleMode === 'preview')) {
+      event.preventDefault();
+      closeSearch();
+    } else if ((event.metaKey || event.ctrlKey) && !event.altKey &&
+        event.key.toLowerCase() === 'f' && active && !modal && !(previewEdit?.id === active.id && visibleMode === 'preview')) {
+      event.preventDefault();
+      void openSearch();
     }
   }
 
@@ -542,6 +662,8 @@
   }
 
   function removeDocument(id: string) {
+    horizontalPositions.delete(id);
+    if (documents.length === 1 && searchOpen) closeSearch();
     documents = documents.filter((doc) => doc.id !== id);
     if (activeId === id) activeId = documents.at(-1)?.id ?? '';
     if (previewEdit?.id === id) previewEdit = null;
@@ -813,19 +935,39 @@
         </div>
       {/if}
       <div class="toolbar-actions">
+        <button type="button" class="search-toggle" bind:this={searchButton} aria-label="文書内を検索" title="文書内を検索" aria-expanded={searchOpen} disabled={!active} onclick={() => searchOpen ? closeSearch() : openSearch()}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
+        </button>
         <button onclick={copySource}>原文をコピー</button>
         <div class="segmented" aria-label="表示モード">
-          <button class:selected={visibleMode === 'source'} onclick={() => (mode = 'source')}>Source</button>
-          <button class:selected={visibleMode === 'preview'} disabled={kind === 'text'} onclick={() => (mode = 'preview')}>Preview</button>
+          <button class:selected={visibleMode === 'source'} onclick={() => switchMode('source')}>Source</button>
+          <button class:selected={visibleMode === 'preview'} disabled={kind === 'text'} onclick={() => switchMode('preview')}>Preview</button>
         </div>
       </div>
     </header>
+    {#if searchOpen}
+      <form class="document-search" role="search" aria-label="文書内検索"
+        onsubmit={(event) => { event.preventDefault(); showHit(currentHit + 1); }}>
+        <input bind:this={searchInput} bind:value={searchQuery} type="search" aria-label="検索語" placeholder="文書内を検索"
+          spellcheck="false" autocapitalize="off" autocomplete="off" enterkeyhint="search"
+          oncompositionstart={() => { composingSearch = true; window.clearTimeout(searchTimer); ++searchGeneration; }}
+          oncompositionend={() => { composingSearch = false; }}
+          onkeydown={(event) => {
+            if (event.key === 'Enter' && event.isComposing) event.preventDefault();
+            else if (event.key === 'Enter' && event.shiftKey) { event.preventDefault(); showHit(currentHit - 1); }
+          }} />
+        <output aria-live="polite">{searchQuery ? (hitCount ? (currentHit + 1) + ' / ' + hitCount : '0 件') : ''}</output>
+        <button type="button" disabled={!hitCount} aria-label="前の一致" title="前の一致" onclick={() => showHit(currentHit - 1)}>↑</button>
+        <button type="submit" disabled={!hitCount} aria-label="次の一致" title="次の一致">↓</button>
+        <button type="button" aria-label="検索を閉じる" title="検索を閉じる" onclick={closeSearch}>×</button>
+      </form>
+    {/if}
     {#if storageFailed}<p class="notice" role="status">下書きを端末に保持できません。アプリを閉じる前に必要な内容を保存してください。</p>{/if}
     {#if notice}<p class="notice" role="status">{notice}</p>{/if}
     {#if active}
       {#if visibleMode === 'source'}
         {#key active.id}
-          <textarea class="source-view" value={active.draft.text} aria-label="原文" spellcheck="false"
+          <textarea bind:this={sourceArticle} class="source-view" wrap="off" value={active.draft.text} aria-label="原文" spellcheck="false"
             autocapitalize="off" autocomplete="off" oninput={(event) => editSource(active.id, event.currentTarget.value)}></textarea>
         {/key}
       {:else}

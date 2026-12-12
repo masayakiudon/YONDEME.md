@@ -53,6 +53,23 @@ function scanDelimited(text: string, delimiter: Separator): Cell[][] {
   return rows;
 }
 
+export function parseDelimitedWithLines(source: string, delimiter: Separator) {
+  const rows = scanDelimited(source, delimiter);
+  const newlines = source.matchAll(/\r\n?|\n/g);
+  let next = newlines.next();
+  let line = 0;
+  return {
+    rows: rows.map((row) => row.map((cell) => cell.value)),
+    lines: rows.map((row) => {
+      while (!next.done && next.value.index < row[0].start) {
+        line++;
+        next = newlines.next();
+      }
+      return line;
+    }),
+  };
+}
+
 export function parseDelimited(source: string, delimiter: Separator): string[][] {
   return scanDelimited(source, delimiter).map((row) => row.map((cell) => cell.value));
 }

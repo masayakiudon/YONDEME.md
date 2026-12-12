@@ -19,10 +19,17 @@ parser.renderer.rules.table_close = (tokens, index, options, _env, renderer) =>
   renderer.renderToken(tokens, index, options) + '</div>';
 
 export function renderMarkdown(text: string): string {
-  return parser.render(text);
+  const environment = {};
+  const tokens = parser.parse(text, environment);
+  for (const token of tokens) {
+    if (token.map && !token.hidden && token.tag && token.nesting !== -1 && !['inline', 'table_open', 'thead_open', 'tbody_open'].includes(token.type)) {
+      token.attrSet('data-source-line', String(token.map[0]));
+    }
+  }
+  return parser.renderer.render(tokens, parser.options, environment);
 }
 
-export function renderDelimitedTable(rows: string[][], editable = false): string {
+export function renderDelimitedTable(rows: string[][], editable = false, lines?: number[]): string {
   const tokens: Token[] = [];
   function element(tag: string, nesting: 1 | -1) {
     const token = new Token(tag + (nesting === 1 ? '_open' : '_close'), tag, nesting);
@@ -35,7 +42,8 @@ export function renderDelimitedTable(rows: string[][], editable = false): string
   element('table', 1);
   element('tbody', 1);
   for (const [index, row] of rows.entries()) {
-    element('tr', 1);
+    const rowToken = element('tr', 1);
+    if (lines) rowToken.attrSet('data-source-line', String(lines[index]));
     // Fixed layout takes its columns from the first row. Pad only that row.
     const rowColumns = index === 0 ? columns : row.length;
     for (let column = 0; column < rowColumns; column++) {

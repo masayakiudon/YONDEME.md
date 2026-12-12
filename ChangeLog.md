@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve the reading position when switching Source and Preview, and add in-document search with previous/next matches. Bump to 0.6.0.
+
 - Center the slanted hash mark and balance its crossbars. Keep the icon master under docs/images. Bump to 0.5.4.
 
 - Replace the placeholder icons with Yomu’s ivory Markdown heading and text mark. Bump to 0.5.3.
