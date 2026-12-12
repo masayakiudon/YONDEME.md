@@ -1,19 +1,22 @@
-export function parseDelimited(source: string, delimiter: ',' | '\t'): string[][] {
-  const text = source.replace(/^\uFEFF/, '');
-  if (!text) return [];
+type Separator = ',' | '\t';
+type Cell = { value: string; start: number; end: number; quoted: boolean };
 
-  const rows: string[][] = [];
-  let row: string[] = [];
+function scanDelimited(text: string, delimiter: Separator): Cell[][] {
+  let start = text.startsWith('\uFEFF') ? 1 : 0;
+  if (start === text.length) return [];
+
+  const rows: Cell[][] = [];
+  let row: Cell[] = [];
   let field = '';
   let state: 'unquoted' | 'quoted' | 'closed' = 'unquoted';
 
-  function endField() {
-    row.push(field);
+  function endField(end: number) {
+    row.push({ value: field, start, end, quoted: state === 'closed' });
     field = '';
     state = 'unquoted';
   }
 
-  for (let i = 0; i < text.length; i++) {
+  for (let i = start; i < text.length; i++) {
     const char = text[i];
     if (state === 'quoted') {
       if (char !== '"') {
@@ -25,12 +28,14 @@ export function parseDelimited(source: string, delimiter: ',' | '\t'): string[][
         state = 'closed';
       }
     } else if (char === delimiter) {
-      endField();
+      endField(i);
+      start = i + 1;
     } else if (char === '\r' || char === '\n') {
-      endField();
+      endField(i);
       rows.push(row);
       row = [];
       if (char === '\r' && text[i + 1] === '\n') i++;
+      start = i + 1;
     } else if (char === '"' && state === 'unquoted' && field === '') {
       state = 'quoted';
     } else if (char === '"' || state === 'closed') {
@@ -42,8 +47,25 @@ export function parseDelimited(source: string, delimiter: ',' | '\t'): string[][
 
   if (state === 'quoted') throw new Error('Unclosed quoted field');
   if (row.length || field || state === 'closed') {
-    endField();
+    endField(text.length);
     rows.push(row);
   }
   return rows;
+}
+
+export function parseDelimited(source: string, delimiter: Separator): string[][] {
+  return scanDelimited(source, delimiter).map((row) => row.map((cell) => cell.value));
+}
+
+export function replaceDelimitedCell(
+  source: string, delimiter: Separator, row: number, column: number, value: string
+): string {
+  const cell = scanDelimited(source, delimiter)[row]?.[column];
+  if (!cell) throw new Error('Cell does not exist');
+  if (value === cell.value) return source;
+  if (delimiter === '\t' && /[\t\r\n]/.test(value)) throw new Error('TSV cells must stay on one line');
+  const encoded = cell.quoted || value.includes(delimiter) || /["\r\n]/.test(value)
+    ? '"' + value.replaceAll('"', '""') + '"'
+    : value;
+  return source.slice(0, cell.start) + encoded + source.slice(cell.end);
 }

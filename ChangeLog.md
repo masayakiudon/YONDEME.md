@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add opt-in preview editing for plain text and existing CSV/TSV cells, restore local tabs and pending drafts, and add an iPad build target for 0.5.0.
+
 - Add editable Source, explicit Save and Save As, and dirty-tab indicators with confirmation before discarding a draft. Bump to 0.4.0.
 
 - Use one table renderer and width setting for Markdown, CSV, and new TSV previews. Cap horizontal tables at three viewport widths and fix fit mode for wide tables. Bump to 0.3.0.

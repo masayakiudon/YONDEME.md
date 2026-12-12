@@ -1,44 +1,51 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { invoke, isTauri } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { open, save } from '@tauri-apps/plugin-dialog';
   import { readFile, writeTextFile } from '@tauri-apps/plugin-fs';
   import DOMPurify from 'dompurify';
-  import { parseDelimited } from './delimited';
+  import { parseDelimited, replaceDelimitedCell } from './delimited';
   import { renderMarkdown, renderDelimitedTable } from './preview';
   import { keepTableWidths } from './table-layout';
   import { createDraft, encodeDraft, isDirty, markSaved, type Draft } from './draft';
   import { decodeUtf8, readUtf8, webDocumentTypes, type FilePickerWindow } from './web-files';
+  import { loadSession, restoreTab, snapshotTab, writeSession, type PreviewEdit, type Session, type Target } from './session';
 
   const documentExtensions = ['md', 'markdown', 'txt', 'json', 'csv', 'tsv'];
   const acceptedExtensions = documentExtensions.map((extension) => '.' + extension);
 
-  function documentKind(name: string): 'markdown' | 'csv' | 'tsv' | 'text' {
+  function documentKind(name: string): 'markdown' | 'csv' | 'tsv' | 'plain' | 'text' {
     if (/\.(md|markdown)$/i.test(name)) return 'markdown';
     if (/\.csv$/i.test(name)) return 'csv';
     if (/\.tsv$/i.test(name)) return 'tsv';
+    if (/\.txt$/i.test(name)) return 'plain';
     return 'text';
   }
 
-  function previewDocument(kind: ReturnType<typeof documentKind>, text: string) {
+  function previewDocument(kind: ReturnType<typeof documentKind>, text: string, editable: boolean) {
     if (kind === 'markdown') return { html: renderMarkdown(text), message: '', error: false };
     const label = kind.toUpperCase();
     try {
       const rows = parseDelimited(text, kind === 'tsv' ? '\t' : ',');
       return rows.length
-        ? { html: renderDelimitedTable(rows), message: '', error: false }
+        ? { html: renderDelimitedTable(rows, editable), message: '', error: false }
         : { html: '', message: label + ' にデータがありません。', error: false };
     } catch {
       return { html: '', message: label + ' を表にできませんでした。Source で原文を確認できます。', error: true };
     }
   }
 
-  type Target = { kind: 'native'; path: string; writable: boolean } |
-    { kind: 'browser'; handle: FileSystemFileHandle };
   type Document = { id: string; name: string; draft: Draft; target?: Target };
   type OpenedDocument = { name: string; raw: string; target?: Target };
   type Modal = { kind: 'discard' | 'download'; id: string };
+  const previewFormats = [
+    { id: 'plain', label: 'プレーンテキスト', available: true },
+    { id: 'markdown', label: 'Markdown', available: false },
+    { id: 'json', label: 'JSON', available: false },
+    { id: 'table', label: 'CSV / TSV', available: true }
+  ] as const;
+  type PreviewFormat = typeof previewFormats[number]['id'];
   type Palette = {
     id: string;
     name: string;
@@ -118,12 +125,21 @@
   let modal: Modal | null = null;
   let downloadName = '';
   let fileInput: HTMLInputElement;
-  const hasUnsaved = (doc: Document) => isDirty(doc.draft);
+  let previewPermissions: Record<PreviewFormat, boolean> = { plain: false, markdown: false, json: false, table: false };
+  let previewEdit: PreviewEdit | null = null;
+  let previewError = '';
+  let sessionReady = false;
+  let sessionTimer: number | undefined;
+  let storageFailed = false;
+  const hasUnsaved = (doc: Document, pending?: PreviewEdit | null) =>
+    isDirty(doc.draft) || (pending?.id === doc.id && pending.value !== pending.initial);
   $: active = documents.find((doc) => doc.id === activeId) ?? documents[0];
   $: selectedPalette = palettes.find((palette) => palette.id === selectedPaletteId) ?? palettes[0];
   $: kind = active ? documentKind(active.name) : 'text';
   $: visibleMode = kind === 'text' ? 'source' : mode;
-  $: preview = active && visibleMode === 'preview' ? previewDocument(kind, active.draft.text) : null;
+  $: preview = active && visibleMode === 'preview' && kind !== 'plain'
+    ? previewDocument(kind, active.draft.text, previewPermissions.table) : null;
+  $: if (sessionReady) scheduleSession(documents, activeId, mode, previewEdit);
   $: rendered = preview?.html ? DOMPurify.sanitize(preview.html, { USE_PROFILES: { html: true } }) : '';
   $: if (typeof document !== 'undefined' && selectedPalette) {
     for (const [variable, value] of Object.entries(selectedPalette.variables)) {
@@ -134,41 +150,84 @@
   type LaunchQueueWindow = Window & {
     launchQueue?: { setConsumer(consumer: (params: { files: FileSystemFileHandle[] }) => void): void };
   };
+  function sessionOf(tabs: Document[], id: string, currentMode: 'source' | 'preview', edit: PreviewEdit | null): Session {
+    return { tabs: tabs.map(snapshotTab), activeId: id, mode: currentMode, edit };
+  }
+
+  function persistSession(session: Session) {
+    window.clearTimeout(sessionTimer);
+    void writeSession(session).then(() => { storageFailed = false; }).catch(() => { storageFailed = true; });
+  }
+
+  function scheduleSession(tabs: Document[], id: string, currentMode: 'source' | 'preview', edit: PreviewEdit | null) {
+    window.clearTimeout(sessionTimer);
+    sessionTimer = window.setTimeout(() => persistSession(sessionOf(tabs, id, currentMode, edit)), 120);
+  }
+
+  function flushSession() {
+    if (sessionReady) persistSession(sessionOf(documents, activeId, mode, previewEdit));
+  }
+
+  async function restoreWorkspace() {
+    try {
+      const saved = await loadSession();
+      if (!saved) return;
+      let restored: Document[] = saved.tabs.map(restoreTab);
+      if (androidTauri()) {
+        restored = await Promise.all(restored.map(async (doc) => {
+          if (doc.target?.kind !== 'native' || !doc.target.path.startsWith('content://')) return doc;
+          const info = await describeNativeFile(doc.target.path);
+          return { ...doc, target: { ...doc.target, writable: info.writable } };
+        }));
+      }
+      documents = restored;
+      documentIdSequence = restored.reduce((max, doc) => Math.max(max, Number(doc.id.split('-').at(-1)) || 0), 0);
+      activeId = restored.some((doc) => doc.id === saved.activeId) ? saved.activeId : restored[0]?.id ?? '';
+      mode = saved.mode === 'source' ? 'source' : 'preview';
+      previewEdit = saved.edit && restored.some((doc) => doc.id === saved.edit?.id) ? saved.edit : null;
+    } catch {
+      storageFailed = true;
+    }
+  }
+
   onMount(() => {
     try {
       const storedPalette = localStorage.getItem('yomu-color-palette');
-      if (storedPalette && palettes.some((palette) => palette.id === storedPalette)) {
-        selectedPaletteId = storedPalette;
-      }
+      if (storedPalette && palettes.some((palette) => palette.id === storedPalette)) selectedPaletteId = storedPalette;
       const storedTableMode = localStorage.getItem('yomu-table-mode');
       if (storedTableMode === 'fit' || storedTableMode === 'scroll') tableMode = storedTableMode;
+      const settings = JSON.parse(localStorage.getItem('yomu-preview-edit-permissions') ?? '{}');
+      for (const item of previewFormats) previewPermissions[item.id] = settings?.[item.id] === true;
+      previewPermissions = { ...previewPermissions };
     } catch {
-      // Keep the default palette when storage is unavailable.
+      // Keep defaults when storage is unavailable.
     }
+
+    let mounted = true;
+    let unlisten = () => {};
+    let restored = restoreWorkspace().then(() => { if (mounted) sessionReady = true; });
+    const onHidden = () => { if (document.visibilityState === 'hidden') flushSession(); };
+    document.addEventListener('visibilitychange', onHidden);
+    window.addEventListener('pagehide', flushSession);
 
     if (isTauri()) {
-      let active = true;
-      let unlisten = () => {};
       void listen<string[]>('files-opened', (event) => {
-        void openNativeFiles(event.payload);
-      }).then((stop) => {
-        if (active) unlisten = stop;
-        else stop();
+        void restored.then(() => { if (mounted) return openNativeFiles(event.payload); });
+      }).then((stop) => { if (mounted) unlisten = stop; else stop(); });
+      void restored.then(() => invoke<string[]>('opened_files'))
+        .then((files) => { if (mounted) return openNativeFiles(files); })
+        .catch(() => { if (mounted) notice = '共有されたファイルを取得できませんでした。'; });
+    } else {
+      (window as LaunchQueueWindow).launchQueue?.setConsumer(({ files }) => {
+        void restored.then(() => { if (mounted) return openBrowserHandles(files); });
       });
-      void invoke<string[]>('opened_files')
-        .then(openNativeFiles)
-        .catch((error) => {
-          notice = `共有されたファイルを取得できませんでした: ${String(error)}`;
-        });
-      return () => {
-        active = false;
-        unlisten();
-      };
     }
-
-    (window as LaunchQueueWindow).launchQueue?.setConsumer(({ files }) => {
-      void openBrowserHandles(files);
-    });
+    return () => {
+      mounted = false;
+      unlisten();
+      document.removeEventListener('visibilitychange', onHidden);
+      window.removeEventListener('pagehide', flushSession);
+    };
   });
 
   function androidTauri() {
@@ -241,13 +300,13 @@
           });
       if (!selected) return;
       const paths = Array.isArray(selected) ? selected : [selected];
-      await loadDocuments(paths.map(readNativeDocument));
+      await loadDocuments(paths.map((path) => readNativeDocument(path, true)));
     } catch (error) {
       if (!wasCancelled(error)) notice = 'ファイルを開けませんでした。';
     }
   }
 
-  async function describeNativeFile(path: string) {
+  async function describeNativeFile(path: string, remember = false) {
     let candidate = path.split(/[\\/]/).pop() ?? '';
     const content = path.startsWith('content://');
     if (/^(file|content):\/\//i.test(path)) {
@@ -259,7 +318,7 @@
     }
     if (content && androidTauri()) {
       try {
-        const info = await invoke<{ name: string; writable: boolean }>('android_document_info', { uri: path });
+        const info = await invoke<{ name: string; writable: boolean }>('android_document_info', { uri: path, remember });
         if (info?.name) return { name: info.name, writable: info.writable };
         if (acceptedExtensions.some((ext) => candidate.toLowerCase().endsWith(ext))) {
           return { name: candidate, writable: !!info?.writable };
@@ -273,8 +332,8 @@
     return { name: candidate || 'Document', writable: !content };
   }
 
-  async function readNativeDocument(path: string): Promise<OpenedDocument> {
-    const info = await describeNativeFile(path);
+  async function readNativeDocument(path: string, remember = false): Promise<OpenedDocument> {
+    const info = await describeNativeFile(path, remember);
     return { name: info.name, raw: decodeUtf8(await readFile(path)), target: { kind: 'native', path, writable: info.writable } };
   }
 
@@ -300,7 +359,7 @@
       }
       if (existing) {
         // Refresh clean tabs, but never discard edits or replace a baseline during a write.
-        if (!hasUnsaved(existing) && savingId !== existing.id) {
+        if (!hasUnsaved(existing, previewEdit) && savingId !== existing.id) {
           const target = existing.target?.kind === 'native' && existing.target.writable ? existing.target : file.target;
           documents = documents.map((doc) => doc.id === existing?.id
             ? { ...doc, name: file.name, draft: createDraft(file.raw), target }
@@ -311,12 +370,12 @@
           documents = documents.map((doc) => doc.id === existing?.id ? { ...doc, target } : doc);
         }
         activeId = existing.id;
-        mode = hasUnsaved(existing) ? 'source' : 'preview';
+        mode = previewEdit?.id === existing.id ? 'preview' : (hasUnsaved(existing) || documentKind(existing.name) === 'plain' ? 'source' : 'preview');
       } else {
         const doc = { id: createDocumentId(), name: file.name, draft: createDraft(file.raw), target: file.target };
         documents = [...documents, doc];
         activeId = doc.id;
-        mode = 'preview';
+        mode = documentKind(doc.name) === 'plain' ? 'source' : 'preview';
       }
       opened++;
     }
@@ -352,6 +411,11 @@
     saveMenuOpen = false;
     if (!active || savingId) return;
     const snapshot = active;
+    if (previewEdit?.id === snapshot.id && previewEdit.value !== previewEdit.initial) {
+      notice = 'プレビューで編集中の箇所を ✓ で確定してから保存してください。';
+      mode = 'preview';
+      return;
+    }
     const picker = window as FilePickerWindow;
     if (asCopy && !isTauri() && !picker.showSaveFilePicker) {
       downloadName = snapshot.name;
@@ -360,7 +424,7 @@
     }
 
     if (!asCopy && (!snapshot.target || (snapshot.target.kind === 'native' && !snapshot.target.writable))) {
-      notice = '元ファイルへの書き込み権限がありません。「名前をつけて保存」を選んでください。';
+      notice = '元ファイルへの書き込み権限がありません。同じファイルを開き直すか、「名前をつけて保存」を選んでください。';
       return;
     }
     if (!asCopy && !hasUnsaved(snapshot)) {
@@ -379,7 +443,7 @@
           const path = await save({ title: '名前をつけて保存', defaultPath: name,
             filters: [{ name: 'Document', extensions: [extension] }] });
           if (!path) return;
-          const info = await describeNativeFile(path);
+          const info = await describeNativeFile(path, true);
           name = info.name;
           target = { kind: 'native', path, writable: info.writable };
         } else {
@@ -449,7 +513,9 @@
   }
 
   function leavePage(event: BeforeUnloadEvent) {
-    if (!documents.some(hasUnsaved) && !savingId) return;
+    flushSession();
+    if (!storageFailed && !savingId) return;
+    if (!documents.some((doc) => hasUnsaved(doc, previewEdit)) && !savingId) return;
     event.preventDefault();
     event.returnValue = true;
   }
@@ -474,18 +540,20 @@
   function removeDocument(id: string) {
     documents = documents.filter((doc) => doc.id !== id);
     if (activeId === id) activeId = documents.at(-1)?.id ?? '';
+    if (previewEdit?.id === id) previewEdit = null;
     modal = null;
   }
 
   function closeDocument(id: string) {
     const doc = documents.find((entry) => entry.id === id);
     if (!doc || savingId === id) return;
-    if (hasUnsaved(doc)) modal = { kind: 'discard', id };
+    if (hasUnsaved(doc, previewEdit)) modal = { kind: 'discard', id };
     else removeDocument(id);
   }
 
   function selectDocument(id: string) {
     activeId = id;
+    if (previewEdit?.id === id) mode = 'preview';
     saveMenuOpen = false;
     sidebarOpen = false;
   }
@@ -508,6 +576,134 @@
       localStorage.setItem('yomu-table-mode', mode);
     } catch {
       // Keep the selected table layout for this session when storage is unavailable.
+    }
+  }
+
+  function setPreviewPermission(format: PreviewFormat, allowed: boolean) {
+    previewPermissions = { ...previewPermissions, [format]: allowed };
+    if (previewEdit && ((format === 'plain' && previewEdit.kind === 'plain') ||
+      (format === 'table' && previewEdit.kind !== 'plain')) && !allowed &&
+      previewEdit.value === previewEdit.initial) previewEdit = null;
+    try { localStorage.setItem('yomu-preview-edit-permissions', JSON.stringify(previewPermissions)); }
+    catch { notice = '編集設定を端末に保持できませんでした。'; }
+  }
+
+  function requestPreviewEdit(cell?: HTMLElement) {
+    if (!active || visibleMode !== 'preview') return;
+    if (previewEdit) {
+      if (previewEdit.id !== active.id) notice = '別のタブに編集中の箇所があります。先に確定または取り消してください。';
+      else document.querySelector<HTMLTextAreaElement>('.preview-editor textarea')?.focus();
+      return;
+    }
+    if (kind === 'plain' && previewPermissions.plain) {
+      previewEdit = { id: active.id, kind, row: 0, column: 0,
+        initial: active.draft.text, value: active.draft.text };
+    } else if (cell && (kind === 'csv' || kind === 'tsv') && previewPermissions.table) {
+      const [row, column] = (cell.dataset.yomuCell ?? '').split(':').map(Number);
+      const value = parseDelimited(active.draft.text, kind === 'tsv' ? '\t' : ',')[row]?.[column];
+      if (value === undefined) return;
+      cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      previewEdit = { id: active.id, kind, row, column, initial: value, value };
+    }
+    previewError = '';
+  }
+
+  function previewActions(node: HTMLElement) {
+    const from = (target: EventTarget | null) => target instanceof Element
+      ? target.closest<HTMLElement>('[data-yomu-cell], [data-yomu-plain]') : null;
+    const click = (event: MouseEvent) => {
+      const hit = from(event.target);
+      if (hit && window.getSelection()?.isCollapsed !== false) requestPreviewEdit(hit);
+    };
+    const keydown = (event: KeyboardEvent) => {
+      const hit = from(event.target);
+      if (hit?.hasAttribute('data-yomu-cell') && (event.key === 'Enter' || event.key === ' ')) {
+        event.preventDefault();
+        requestPreviewEdit(hit);
+      }
+    };
+    node.addEventListener('click', click);
+    node.addEventListener('keydown', keydown);
+    return { destroy() {
+      node.removeEventListener('click', click);
+      node.removeEventListener('keydown', keydown);
+    }};
+  }
+
+  function cancelPreviewEdit() {
+    previewEdit = null;
+    previewError = '';
+    flushSession();
+  }
+
+  async function confirmPreviewEdit() {
+    if (!previewEdit || previewEdit.id !== active?.id) return;
+    const edit = previewEdit;
+    try {
+      const text = edit.kind === 'plain' ? edit.value
+        : replaceDelimitedCell(active.draft.text, edit.kind === 'tsv' ? '\t' : ',', edit.row, edit.column, edit.value);
+      editSource(edit.id, text);
+      cancelPreviewEdit();
+      await tick();
+      if (edit.kind !== 'plain') {
+        document.querySelector<HTMLElement>('[data-yomu-cell="' + edit.row + ':' + edit.column + '"]')
+          ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    } catch {
+      previewError = edit.kind === 'tsv' ? 'TSVのセルには改行やタブを入れられません。' : 'セルを編集できませんでした。Sourceを確認してください。';
+    }
+  }
+
+  function editPreviewValue(value: string) {
+    if (!previewEdit) return;
+    previewEdit = { ...previewEdit, value };
+    previewError = '';
+  }
+
+  function placePreviewEditor(node: HTMLElement) {
+    const viewport = window.visualViewport;
+    const field = node.querySelector('textarea');
+    function place() {
+      const edit = previewEdit;
+      if (!edit) return;
+      const screen = viewport?.width ?? window.innerWidth;
+      const height = viewport?.height ?? window.innerHeight;
+      const originX = viewport?.offsetLeft ?? 0;
+      const originY = viewport?.offsetTop ?? 0;
+      const cell = edit.kind === 'plain' ? null : document.querySelector(
+        '[data-yomu-cell="' + edit.row + ':' + edit.column + '"]')?.getBoundingClientRect();
+      const width = Math.min(screen - 16, edit.kind === 'plain' ? 640 : Math.min(520, Math.max(280, cell?.width ?? 300)));
+      const x = Math.max(originX + 8, Math.min(cell?.left ?? (originX + (screen - width) / 2), originX + screen - width - 8));
+      node.style.width = width + 'px';
+      node.style.maxHeight = Math.max(88, height - 16) + 'px';
+      const panelHeight = Math.min(node.offsetHeight, height - 16);
+      const y = Math.max(originY + 8, Math.min(cell?.top ?? (originY + 30), originY + height - panelHeight - 8));
+      node.style.left = x + 'px';
+      node.style.top = y + 'px';
+    }
+    place();
+    field?.focus({ preventScroll: true });
+    field?.setSelectionRange(field.value.length, field.value.length);
+    viewport?.addEventListener('resize', place);
+    viewport?.addEventListener('scroll', place);
+    window.addEventListener('resize', place);
+    return { destroy() {
+      viewport?.removeEventListener('resize', place);
+      viewport?.removeEventListener('scroll', place);
+      window.removeEventListener('resize', place);
+    }};
+  }
+
+  function previewKey(event: KeyboardEvent) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      cancelPreviewEdit();
+    } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      void confirmPreviewEdit();
+    } else if (event.key === 'Enter' && previewEdit?.kind === 'tsv') {
+      event.preventDefault();
+      previewError = 'TSVのセルは1行です。✓で確定してください。';
     }
   }
 </script>
@@ -558,16 +754,24 @@
             <button class:selected={tableMode === 'fit'} aria-pressed={tableMode === 'fit'} onclick={() => selectTableMode('fit')}>画面幅に収める</button>
             <button class:selected={tableMode === 'scroll'} aria-pressed={tableMode === 'scroll'} onclick={() => selectTableMode('scroll')}>表を横スクロール</button>
           </div>
+          <fieldset class="preview-settings">
+            <legend>プレビューで編集を許可する形式</legend>
+            {#each previewFormats as option}
+              <label><input type="checkbox" checked={previewPermissions[option.id]}
+                onchange={(event) => setPreviewPermission(option.id, event.currentTarget.checked)} />
+                {option.label}{#if !option.available}<small>（今後対応）</small>{/if}</label>
+            {/each}
+          </fieldset>
         </section>
       {/if}
     </div>
-    <button class="open-button" onclick={chooseFiles}>ファイルを開く</button>
+    <button class="open-button" disabled={!sessionReady} onclick={chooseFiles}>ファイルを開く</button>
     <input bind:this={fileInput} type="file" accept={acceptedExtensions.join(',')} multiple hidden onchange={(event) => openFiles(event.currentTarget.files)} />
     <nav class="file-list">
       {#each documents as doc (doc.id)}
         <div class:active={doc.id === activeId} class="file-row">
-          <button class="file-name" aria-label={hasUnsaved(doc) ? '未保存: ' + doc.name : doc.name}
-            onclick={() => selectDocument(doc.id)}>{#if hasUnsaved(doc)}<span class="dirty-dot" aria-hidden="true">●</span> {/if}{doc.name}</button>
+          <button class="file-name" aria-label={hasUnsaved(doc, previewEdit) ? '未保存: ' + doc.name : doc.name}
+            onclick={() => selectDocument(doc.id)}>{#if hasUnsaved(doc, previewEdit)}<span class="dirty-dot" aria-hidden="true">●</span> {/if}{doc.name}</button>
           <button class="close-button" aria-label="{doc.name} を閉じる" disabled={savingId === doc.id}
             onclick={() => closeDocument(doc.id)}>×</button>
         </div>
@@ -605,6 +809,7 @@
         </div>
       </div>
     </header>
+    {#if storageFailed}<p class="notice" role="status">下書きを端末に保持できません。アプリを閉じる前に必要な内容を保存してください。</p>{/if}
     {#if notice}<p class="notice" role="status">{notice}</p>{/if}
     {#if active}
       {#if visibleMode === 'source'}
@@ -613,8 +818,12 @@
             autocapitalize="off" autocomplete="off" oninput={(event) => editSource(active.id, event.currentTarget.value)}></textarea>
         {/key}
       {:else}
-        <article class:tables-fit={tableMode === 'fit'} class="document-view markdown-body" use:keepTableWidths={{ rendered, tableMode }}>
-          {#if preview?.error}
+        <article class:tables-fit={tableMode === 'fit'} class="document-view markdown-body"
+          use:keepTableWidths={{ rendered, tableMode }} use:previewActions>
+          {#if kind === 'plain'}
+            {#if previewPermissions.plain}<button class="plain-edit-button" data-yomu-plain type="button">本文を編集</button>{/if}
+            <pre class="plain-preview" data-yomu-plain={previewPermissions.plain ? '' : undefined}>{active.draft.text}</pre>
+          {:else if preview?.error}
             <p role="status">{preview.message}</p>
           {:else if preview?.message}
             <p>{preview.message}</p>
@@ -625,6 +834,18 @@
       {/if}
     {:else}
       <div class="empty-state"><h1>文書を開く</h1><p>Markdown、テキスト、JSON、CSV、TSV ファイルを選択してください。</p><button class="open-button" onclick={chooseFiles}>ファイルを選ぶ</button></div>
+    {/if}
+    {#if previewEdit && previewEdit.id === active?.id && visibleMode === 'preview'}
+      <section class="preview-editor" aria-label={previewEdit.kind === 'plain' ? '本文を編集' : 'セルを編集'} use:placePreviewEditor>
+        <label for="preview-input">{previewEdit.kind === 'plain' ? '本文を編集' : ((previewEdit.row + 1) + '行 ' + (previewEdit.column + 1) + '列を編集')}</label>
+        <textarea id="preview-input" rows={previewEdit.kind === 'tsv' ? 1 : 4} value={previewEdit.value} spellcheck="false"
+          onkeydown={previewKey} oninput={(event) => editPreviewValue(event.currentTarget.value)}></textarea>
+        {#if previewError}<small role="status">{previewError}</small>{/if}
+        <div class="preview-editor-actions">
+          <button type="button" aria-label="編集を取り消す" title="編集を取り消す" onclick={cancelPreviewEdit}>×</button>
+          <button type="button" aria-label="編集を確定" title="編集を確定" onclick={confirmPreviewEdit}>✓</button>
+        </div>
+      </section>
     {/if}
   </main>
 </div>

@@ -52,3 +52,30 @@ test('missing first-row columns are padded for fixed table layout', () => {
   assert.match(table, /--table-columns:3/);
   assert.match(table, /<tr>\n<td>A<\/td>\n<td><\/td>\n<td><\/td>\n<\/tr>/);
 });
+
+test('an edited CSV cell preserves the other fields, original delimiters, and record endings', async () => {
+  const { replaceDelimitedCell } = await import('../src/delimited.ts');
+  const raw = '\uFEFF"one",x," keep "\r\n1,2,\r\n';
+  const result = replaceDelimitedCell(raw, ',', 0, 1, 'x,"two"\n続き');
+  assert.equal(result, '\uFEFF"one","x,""two""\n続き"," keep "\r\n1,2,\r\n');
+  assert.deepEqual(parseCsv(result), [['one', 'x,"two"\n続き', ' keep '], ['1','2','']]);
+  assert.equal(replaceDelimitedCell(raw, ',', 1, 2, 'last'), '\uFEFF"one",x," keep "\r\n1,2,last\r\n');
+  assert.throws(() => replaceDelimitedCell(raw, ',', 0, 3, 'not present'), /does not exist/);
+  assert.equal(replaceDelimitedCell(raw, ',', 0, 0, 'one'), raw);
+});
+
+test('TSV does not newly emit embedded newlines or tabs and preserves an untouched legacy multiline cell', async () => {
+  const { replaceDelimitedCell } = await import('../src/delimited.ts');
+  const source = 'old\t"one\ntwo"\n';
+  assert.equal(replaceDelimitedCell(source, '\t', 0, 0, 'new'), 'new\t"one\ntwo"\n');
+  assert.throws(() => replaceDelimitedCell(source, '\t', 0, 0, 'new\nrow'), /one line/);
+  assert.throws(() => replaceDelimitedCell(source, '\t', 0, 0, 'new\tcolumn'), /one line/);
+});
+
+test('only existing editable cells get edit affordances', () => {
+  const html = renderDelimitedTable([['A'], ['B','C']], true);
+  assert.match(html, /data-yomu-cell="0:0"/);
+  assert.doesNotMatch(html, /data-yomu-cell="0:1"/);
+  assert.match(html, /data-yomu-cell="1:1"/);
+  assert.doesNotMatch(renderDelimitedTable([['A']]), /data-yomu-cell/);
+});

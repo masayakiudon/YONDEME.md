@@ -22,12 +22,13 @@ export function renderMarkdown(text: string): string {
   return parser.render(text);
 }
 
-export function renderDelimitedTable(rows: string[][]): string {
+export function renderDelimitedTable(rows: string[][], editable = false): string {
   const tokens: Token[] = [];
   function element(tag: string, nesting: 1 | -1) {
     const token = new Token(tag + (nesting === 1 ? '_open' : '_close'), tag, nesting);
     token.block = true;
     tokens.push(token);
+    return token;
   }
 
   const columns = rows.reduce((max, row) => Math.max(max, row.length), 0);
@@ -39,7 +40,11 @@ export function renderDelimitedTable(rows: string[][]): string {
     const rowColumns = index === 0 ? columns : row.length;
     for (let column = 0; column < rowColumns; column++) {
       const cell = row[column] ?? '';
-      element('td', 1);
+      const opening = element('td', 1);
+      if (editable && column < row.length) {
+        opening.attrSet('data-yomu-cell', index + ':' + column);
+        opening.attrSet('tabindex', '0');
+      }
       const inline = new Token('inline', '', 0);
       inline.children = [];
       // Give the Markdown renderer literal text tokens, not Markdown source.

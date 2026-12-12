@@ -19,6 +19,7 @@ import app.tauri.plugin.Plugin
 @InvokeArg
 class DisplayNameArgs {
   lateinit var uri: String
+  var remember: Boolean = false
 }
 
 @TauriPlugin
@@ -81,6 +82,15 @@ class AndroidDocumentPlugin(private val activity: Activity) : Plugin(activity) {
         uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_WRITE_URI_PERMISSION
       ) == PackageManager.PERMISSION_GRANTED
       result.put("writable", writable)
+      if (args.remember) {
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+          (if (writable) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
+        try {
+          activity.contentResolver.takePersistableUriPermission(uri, flags)
+        } catch (_: SecurityException) {
+          // A shared file can supply only a transient grant. Its draft still restores.
+        }
+      }
       invoke.resolve(result)
     } catch (error: Exception) {
       invoke.reject(error.message ?: "Unable to read document name")

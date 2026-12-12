@@ -33,10 +33,11 @@ async fn android_open_documents(
 fn android_document_info(
     plugin: State<'_, AndroidDocumentPlugin>,
     uri: String,
+    remember: Option<bool>,
 ) -> Result<serde_json::Value, String> {
     plugin
         .0
-        .run_mobile_plugin("documentInfo", serde_json::json!({ "uri": uri }))
+        .run_mobile_plugin("documentInfo", serde_json::json!({ "uri": uri, "remember": remember.unwrap_or(false) }))
         .map_err(|error| error.to_string())
 }
 
@@ -48,7 +49,7 @@ fn android_open_documents() -> Option<()> {
 
 #[cfg(not(target_os = "android"))]
 #[tauri::command]
-fn android_document_info(_uri: String) -> Option<()> {
+fn android_document_info(_uri: String, _remember: Option<bool>) -> Option<()> {
     None
 }
 
