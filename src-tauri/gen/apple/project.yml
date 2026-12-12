@@ -56,7 +56,7 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        CFBundleShortVersionString: 0.5.1
+        CFBundleShortVersionString: 0.5.2
         CFBundleVersion: "5001"
     entitlements:
       path: markdown-viewer_iOS/markdown-viewer_iOS.entitlements

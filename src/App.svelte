@@ -7,6 +7,7 @@
   import DOMPurify from 'dompurify';
   import { parseDelimited, replaceDelimitedCell } from './delimited';
   import { renderMarkdown, renderDelimitedTable } from './preview';
+  import { scrollFileName } from './file-name-scroll';
   import { keepTableWidths } from './table-layout';
   import { holdPreviewPosition, readPreviewPosition } from './preview-scroll';
   import { createDraft, encodeDraft, isDirty, markSaved, type Draft } from './draft';
@@ -778,7 +779,10 @@
       {#each documents as doc (doc.id)}
         <div class:active={doc.id === activeId} class="file-row">
           <button class="file-name" aria-label={hasUnsaved(doc, previewEdit) ? '未保存: ' + doc.name : doc.name}
-            onclick={() => selectDocument(doc.id)}>{#if hasUnsaved(doc, previewEdit)}<span class="dirty-dot" aria-hidden="true">●</span> {/if}{doc.name}</button>
+            onclick={() => selectDocument(doc.id)}>
+            {#if hasUnsaved(doc, previewEdit)}<span class="dirty-dot" aria-hidden="true">●</span>{/if}
+            <span class="file-name-window" use:scrollFileName={doc.id === activeId ? doc.name : null}><span class="file-name-text">{doc.name}</span></span>
+          </button>
           <button class="close-button" aria-label="{doc.name} を閉じる" disabled={savingId === doc.id}
             onclick={() => closeDocument(doc.id)}>×</button>
         </div>
