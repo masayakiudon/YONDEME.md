@@ -137,6 +137,8 @@
   let hoveredLink = '';
   let imageFolderRevision = 0;
   let imagePermissionOwner = '';
+  let androidImageFolderOwner = '';
+  let androidImageFolderBusy = false;
   const linkOrigins = new Map<string, string>();
   const linkPositions = new Map<string, ReturnType<typeof readPreviewPosition>>();
   const browserLinkRoots = new Map<string, { root: FileSystemDirectoryHandle; parent: string[] }>();
@@ -1038,7 +1040,28 @@
     }
   }
 
-  function previewLocalImages(node: HTMLElement, initial: { owner: string; target?: Target; html: string; revision: number }) {
+  async function chooseAndroidImageFolder() {
+    const origin = active;
+    if (!origin || origin.target?.kind !== 'native' || androidImageFolderBusy) return;
+    androidImageFolderBusy = true;
+    try {
+      const reply = await invoke<{ status: string }>('android_relative_image', {
+        uri: origin.target.path, name: origin.name
+      });
+      if (reply.status === 'granted') {
+        if (activeId === origin.id) notice = '';
+        imageFolderRevision++;
+      } else if (reply.status === 'reopen' && activeId === origin.id) {
+        notice = '画像を表示するには、Yomuの「ファイルを開く」から元のMarkdownを選び直してください。';
+      }
+    } catch (error) {
+      if (activeId === origin.id) notice = typeof error === 'string' ? error : 'フォルダの読み取りを許可できませんでした。';
+    } finally {
+      androidImageFolderBusy = false;
+    }
+  }
+
+  function previewLocalImages(node: HTMLElement, initial: { owner: string; name: string; target?: Target; html: string; revision: number }) {
     let previous: typeof initial | undefined;
     let generation = 0;
     const urls: string[] = [];
@@ -1047,10 +1070,11 @@
       for (const url of urls.splice(0)) URL.revokeObjectURL(url);
     }
     function update(input: typeof initial) {
-      if (previous && input.owner === previous.owner && input.target === previous.target &&
+      if (previous && input.owner === previous.owner && input.name === previous.name && input.target === previous.target &&
         input.html === previous.html && input.revision === previous.revision) return;
       previous = input;
       imagePermissionOwner = '';
+      androidImageFolderOwner = '';
       clear();
       const run = generation;
       const live = () => run === generation && node.isConnected;
@@ -1070,9 +1094,27 @@
           if (!native && !browser) { image.title ||= '画像を表示するには、Markdownが入っているフォルダへのアクセスが必要です。'; continue; }
           if (perPreview.has(reference)) { image.src = perPreview.get(reference)!; continue; }
           try {
-            const blob = native
-              ? nativeImageBlob(await invoke<{ mime: string; data: string }>('read_linked_image', { source: native, parts }))
-              : await imageFromFolder(browser!.root, browser!.parent, parts);
+            let blob: Blob;
+            if (native?.startsWith('content://') && androidTauri()) {
+              if (parts.includes('..')) {
+                image.title = '開いているMarkdownのフォルダ外にある画像は読み込みません。';
+                continue;
+              }
+              const result = await invoke<{ status: 'image'; mime: string; data: string } |
+                { status: 'choose' | 'reopen' }>('android_relative_image', { uri: native, name: input.name, parts });
+              if (!live()) return;
+              if (result.status !== 'image') {
+                if (result.status === 'choose') androidImageFolderOwner = input.owner;
+                else imagePermissionOwner = input.owner;
+                // The permission applies to the document, not the individual image.
+                break;
+              }
+              blob = nativeImageBlob(result);
+            } else {
+              blob = native
+                ? nativeImageBlob(await invoke<{ mime: string; data: string }>('read_linked_image', { source: native, parts }))
+                : await imageFromFolder(browser!.root, browser!.parent, parts);
+            }
             if (!live() || !node.contains(image)) return;
             if (blob.size > remainingBytes) { image.title ||= 'このプレビューの画像サイズ上限に達しました。'; continue; }
             remainingBytes -= blob.size;
@@ -1446,7 +1488,7 @@
           class:tables-fit={tableMode === 'fit'} class="document-view markdown-body"
           use:keepTableWidths={{ rendered, tableMode }} use:previewActions={rendered}
           use:previewExtensions={{ owner: active.id, rendered, markdown: kind === 'markdown' }}
-          use:previewLocalImages={{ owner: active.id, target: active.target, html: rendered, revision: imageFolderRevision }}
+          use:previewLocalImages={{ owner: active.id, name: active.name, target: active.target, html: rendered, revision: imageFolderRevision }}
           use:trackHeadingTrail={{ enabled: kind === 'markdown' && headingTrailEnabled, depth: headingDepth, owner: active.id, rendered, report: reportHeading }}>
           {#if kind === 'plain'}
             {#if previewPermissions.plain}<button class="plain-edit-button" data-yomu-plain type="button">本文を編集</button>{/if}
@@ -1457,6 +1499,11 @@
             <p>{preview.message}</p>
           {:else}
             {#if showImageFolder}<button class="choose-image-folder" type="button" onclick={chooseImageFolder}>相対画像のフォルダを選ぶ</button>
+            {:else if androidImageFolderOwner === active.id}
+              <div class="image-folder-request">
+                <p>相対画像を表示するには、<strong>{active.name}</strong> が入っているフォルダの読み取りを許可してください。本文だけなら許可は不要です。</p>
+                <button class="choose-image-folder" type="button" disabled={androidImageFolderBusy} onclick={chooseAndroidImageFolder}>画像の読み取りを許可</button>
+              </div>
             {:else if imagePermissionOwner === active.id}<button class="choose-image-folder" type="button" onclick={chooseFiles}>画像を表示するために元のMarkdownを開き直す</button>{/if}
             {@html rendered}
           {/if}

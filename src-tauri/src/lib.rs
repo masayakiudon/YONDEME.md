@@ -76,6 +76,30 @@ fn android_document_info(_uri: String, _remember: Option<bool>) -> Option<()> {
 }
 
 #[cfg(target_os = "android")]
+#[tauri::command]
+async fn android_relative_image(
+    plugin: State<'_, AndroidDocumentPlugin>,
+    uri: String,
+    name: String,
+    parts: Option<Vec<String>>,
+) -> Result<serde_json::Value, String> {
+    let operation = if parts.is_some() { "readRelativeImage" } else { "chooseImageFolder" };
+    plugin
+        .0
+        .run_mobile_plugin_async(operation, serde_json::json!({
+            "uri": uri, "name": name, "parts": parts.unwrap_or_default()
+        }))
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(target_os = "android"))]
+#[tauri::command]
+fn android_relative_image() -> Option<()> {
+    None
+}
+
+#[cfg(target_os = "android")]
 fn android_document_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     tauri::plugin::Builder::new("android-document")
         .setup(|app, api| {
@@ -103,7 +127,7 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
         .plugin(android_document_plugin())
-        .invoke_handler(tauri::generate_handler![opened_files, android_open_documents, android_read_syntax, android_document_info, document_links::read_linked_document, document_links::read_linked_image, document_links::open_preview_url])
+        .invoke_handler(tauri::generate_handler![opened_files, android_open_documents, android_read_syntax, android_document_info, android_relative_image, document_links::read_linked_document, document_links::read_linked_image, document_links::open_preview_url])
         .build(tauri::generate_context!())
         .expect("error while building Tauri application")
         .run(|app, event| {

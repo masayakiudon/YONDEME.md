@@ -50,3 +50,15 @@ test('upgrade updates only the untouched original Welcome tab', () => {
   }
   assert.strictEqual(refreshWelcomeTab(renewed, current), renewed);
 });
+
+test('the Android guidance replaces the untouched 1.0.1 Welcome, not renamed or edited drafts', () => {
+  const before = readFileSync(new URL('./fixtures/welcome-v1.0.1.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const current = readFileSync(new URL('../src/welcome.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const tab = { id: 'document-1', name: 'Welcome.md', raw: before.replace(/\n/g, '\r\n') };
+  assert.match(current, /画像の読み取りを許可/);
+  assert.equal(restoreTab(refreshWelcomeTab(tab, current)).draft.text, current);
+  const modified = { ...tab, unsaved: '# My draft' };
+  assert.strictEqual(refreshWelcomeTab(modified, current), modified);
+  const savedAs = { ...tab, target: { kind: 'native', path: '/sample/Welcome.md' } };
+  assert.strictEqual(refreshWelcomeTab(savedAs, current), savedAs);
+});

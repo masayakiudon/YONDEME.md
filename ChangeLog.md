@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Allow Android to read relative Markdown images inside a user-approved folder and explain the flow in Welcome.
+
 - Launch the installed Windows release without opening a console window.
 
 - Shorten the README, move practical details to focused guides, and refresh the bundled Welcome Markdown without overwriting edits.

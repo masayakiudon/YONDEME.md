@@ -282,5 +282,8 @@ body { margin: 0; min-width: 320px; min-height: 100vh; min-height: 100dvh; }
   font-size: .78rem;
 }
 
+.markdown-body .image-folder-request { padding: .65rem .8rem; margin: 0 0 .85rem; border: 1px solid var(--line); border-radius: .5rem; overflow-wrap: anywhere; }
+.markdown-body .image-folder-request p { margin: 0 0 .5rem; }
 .markdown-body .choose-image-folder { margin: 0 0 .7rem; }
+.markdown-body .image-folder-request .choose-image-folder { margin-bottom: 0; }
 .markdown-body .local-image-unavailable { color: var(--muted); }
