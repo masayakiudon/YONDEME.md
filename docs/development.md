@@ -25,6 +25,12 @@ iPad 開発版には iOS SDK、Rust の `aarch64-apple-ios`、XcodeGen、CocoaPo
 
 バージョンは `package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`、各ロックファイルで揃えます。アイコン原本は [yomu-icon.svg](images/yomu-icon.svg) です。各端末向け素材は `node scripts/update-icons.mjs` で再生成します。
 
+### 出力の置き場所
+
+- `dist/` 直下は `android/`、`macos/`、`ios/`、`windows/`、`pwa/`、`web/` に分けます。
+- 配布物は対象環境に置きます。例：`dist/macos/universal/1.0.0/`、`dist/ios/device/0.9.2/`、`dist/windows/x64/1.0.1/`。Android・Web・PWAの既定出力パスは上表のとおりです。
+- 検証用ログ・一時ファイル・リリース作業コピーは Git 対象外の `.build/` に置き、`dist/` には混ぜません。
+
 ## PWAを試す
 
 同じ LAN にある端末から画面やファイル選択を試せます。
