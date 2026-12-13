@@ -16,7 +16,7 @@
   import { keepTableWidths } from './table-layout';
   import { holdPreviewPosition, readPreviewPosition } from './preview-scroll';
   import { createDraft, encodeDraft, isDirty, markSaved, type Draft } from './draft';
-  import { decodeUtf8, readUtf8, webDocumentTypes, type FilePickerWindow } from './web-files';
+  import { decodeNativeUtf8, decodeUtf8, readUtf8, webDocumentTypes, type FilePickerWindow } from './web-files';
   import { confirmDraftName, nextDraftName } from './document-name';
   import { loadSession, restoreTab, snapshotTab, writeSession, type PreviewEdit, type Session, type Target } from './session';
 
@@ -950,8 +950,8 @@
           return;
         }
         const source = origin.target.path;
-        const bytes = await invoke<ArrayBuffer>('read_linked_document', { source, parts: link.parts });
-        linked = { name, raw: decodeUtf8(bytes),
+        const bytes = await invoke<ArrayBuffer | number[]>('read_linked_document', { source, parts: link.parts });
+        linked = { name, raw: decodeNativeUtf8(bytes),
           target: { kind: 'native', path: nativeLinkPath(source, link.parts), writable: false } };
       } else {
         const context = browserLinkRoots.get(origin.id);

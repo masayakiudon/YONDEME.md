@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Decode linked local files when native Tauri IPC returns a byte array instead of an ArrayBuffer. Bump to 0.9.4.
+
 - Show link destinations on hover, open linked Markdown and JSON in separate tabs instead of navigating away, and add a persistent Source soft-wrap setting. Bump to 0.9.3.
 
 - Reuse the purple control-keyword styling for built-in Python highlighting while keeping its grammar and other token styles. Bump to 0.9.2.

@@ -28,6 +28,12 @@ export function decodeUtf8(bytes: BufferSource): string {
   return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
 }
 
+export function decodeNativeUtf8(bytes: ArrayBuffer | Uint8Array | number[]): string {
+  // Tauri IPC can return a numeric array when the custom protocol falls back
+  // to postMessage (notably in native WebKit), rather than an ArrayBuffer.
+  return decodeUtf8(Array.isArray(bytes) ? Uint8Array.from(bytes) : bytes);
+}
+
 export async function readUtf8(file: File): Promise<string> {
   return decodeUtf8(await file.arrayBuffer());
 }

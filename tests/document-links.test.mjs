@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { decodeNativeUtf8, decodeUtf8 } from '../src/web-files.ts';
 import { classifyPreviewLink, nativeLinkPath } from '../src/document-links.ts';
 
 test('linked JSON, Markdown and heading links stay separate from external URLs', () => {
@@ -17,4 +18,16 @@ test('link display identity follows native and file URL locations', () => {
   assert.equal(nativeLinkPath('/workspace/README.md', ['docs', 'a.json']), '/workspace/docs/a.json');
   assert.equal(nativeLinkPath('C:\\project\\docs\\README.md', ['..', 'File 1.md']), 'C:\\project\\File 1.md');
   assert.equal(nativeLinkPath('file:///workspace/docs/README.md', ['..', 'File #1.md']), 'file:///workspace/File%20%231.md');
+});
+
+test('native linked documents accept WebKit postMessage bytes and preserve UTF-8 BOM and CRLF', () => {
+  for (const fixture of ['\uFEFF# 日本語\r\n本文\r\n', '{"説明":"日本語"}\r\n']) {
+    const bytes = new TextEncoder().encode(fixture);
+    const byteArray = Array.from(bytes);
+    assert.throws(() => decodeUtf8(byteArray), TypeError);
+    assert.equal(decodeNativeUtf8(byteArray), fixture);
+    assert.equal(decodeNativeUtf8(bytes.buffer), fixture);
+    assert.equal(decodeNativeUtf8(bytes), fixture);
+  }
+  assert.throws(() => decodeNativeUtf8([0xff]), TypeError);
 });
