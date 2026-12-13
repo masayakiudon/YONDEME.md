@@ -257,6 +257,7 @@ body { margin: 0; min-width: 320px; min-height: 100vh; min-height: 100dvh; }
 .markdown-body pre .hljs-string, .markdown-body pre .hljs-regexp { color: #a31515; }
 .markdown-body pre .hljs-number { color: #08724e; }
 .markdown-body pre .hljs-literal { color: #0000cf; }
+.markdown-body pre .language-json .hljs-attr { color: #0451a5; }
 .markdown-body pre .hljs-title, .markdown-body pre .hljs-built_in, .markdown-body pre .hljs-preprocessor { color: #795e26; }
 .markdown-body pre .hljs-type { color: #176b65; }
 .markdown-body pre .hljs-variable, .markdown-body pre .hljs-subst { color: #001e62; }

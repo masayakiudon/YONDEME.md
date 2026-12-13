@@ -14,7 +14,7 @@
   import { classifyPreviewLink, headingForFragment, nativeLinkPath } from './document-links';
   import { localImageParts, nativeImageBlob, imageFromFolder, verifyBrowserImageFolder } from './local-images';
   import { parseDelimited, parseDelimitedWithLines, replaceDelimitedCell } from './delimited';
-  import { renderMarkdown, renderDelimitedTable } from './preview';
+  import { renderMarkdown, renderDelimitedTable, renderJsonPreview } from './preview';
   import { maxSyntaxBytes, parseSyntax, putSyntax, restoreSyntax, syntaxStorageKey, type SyntaxDefinition } from './syntax-definitions';
   import { readDocumentPosition, restoreDocumentPosition } from './document-position';
   import { syncSplitScroll } from './split-scroll';
@@ -31,16 +31,18 @@
   const documentExtensions = ['md', 'markdown', 'txt', 'json', 'csv', 'tsv'];
   const acceptedExtensions = documentExtensions.map((extension) => '.' + extension);
 
-  function documentKind(name: string): 'markdown' | 'csv' | 'tsv' | 'plain' | 'text' {
+  function documentKind(name: string): 'markdown' | 'csv' | 'tsv' | 'plain' | 'json' | 'text' {
     if (/\.(md|markdown)$/i.test(name)) return 'markdown';
     if (/\.csv$/i.test(name)) return 'csv';
     if (/\.tsv$/i.test(name)) return 'tsv';
     if (/\.txt$/i.test(name)) return 'plain';
+    if (/\.json$/i.test(name)) return 'json';
     return 'text';
   }
 
   function previewDocument(kind: ReturnType<typeof documentKind>, text: string, editable: boolean, definitions: SyntaxDefinition[]) {
     if (kind === 'markdown') return { html: renderMarkdown(text, definitions), message: '', error: false };
+    if (kind === 'json') return { html: renderJsonPreview(text), message: '', error: false };
     const label = kind.toUpperCase();
     try {
       const { rows, lines } = parseDelimitedWithLines(text, kind === 'tsv' ? '\t' : ',');
@@ -1410,7 +1412,7 @@
             <button type="button" class="open-button syntax-import" disabled={importingSyntax} onclick={importSyntax}>言語定義（JSON）をインポート</button>
             <input bind:this={syntaxInput} type="file" accept=".json,application/json" hidden
               onchange={(event) => importBrowserSyntax(event.currentTarget)} />
-            <small>標準: Shell / Python</small>
+            <small>標準: Shell / Python / JSON</small>
             {#if syntaxDefinitions.length}
               <ul>
                 {#each syntaxDefinitions as definition (definition.language)}

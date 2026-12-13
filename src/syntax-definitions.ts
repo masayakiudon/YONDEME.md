@@ -21,6 +21,7 @@ const keyword = /^[\p{L}_$][\p{L}\p{N}_$]*$/u;
 export const builtInSyntax = new Map([
   ['shell', 'bash'], ['bash', 'bash'], ['sh', 'bash'], ['zsh', 'bash'],
   ['python', 'python'], ['py', 'python'], ['python3', 'python'],
+  ['json', 'json'],
 ]);
 
 function record(value: unknown): Record<string, unknown> {
@@ -86,13 +87,20 @@ export function validateSyntax(value: unknown): SyntaxDefinition {
   return { ...definition, controlKeywords, types, builtIns, identifierPrefixes, ...(data.numberStyle === 'verilog' ? { numberStyle: 'verilog' } : {}) };
 }
 
-export function putSyntax(definitions: SyntaxDefinition[], next: SyntaxDefinition): SyntaxDefinition[] {
+function mergeSyntax(definitions: SyntaxDefinition[], next: SyntaxDefinition, restoring = false): SyntaxDefinition[] {
   const other = definitions.filter((entry) => entry.language !== next.language);
-  const reserved = new Set([...builtInSyntax.keys(), ...other.flatMap((entry) => [entry.language, ...entry.aliases])]);
+  // A previously imported JSON alias must not make unrelated saved rules fail
+  // to load. The new built-in wins for that name; the other aliases still work.
+  const builtIns = [...builtInSyntax.keys()].filter((name) => !restoring || name !== 'json');
+  const reserved = new Set([...builtIns, ...other.flatMap((entry) => [entry.language, ...entry.aliases])]);
   const conflict = [next.language, ...next.aliases].find((name) => reserved.has(name));
   if (conflict) throw Error('言語名または別名が既存の定義と重複しています: ' + conflict);
   if (other.length >= maxDefinitions) throw Error('追加できる言語は ' + maxDefinitions + ' 件までです。');
   return [...other, next];
+}
+
+export function putSyntax(definitions: SyntaxDefinition[], next: SyntaxDefinition): SyntaxDefinition[] {
+  return mergeSyntax(definitions, next);
 }
 
 export function parseSyntax(text: string): SyntaxDefinition {
@@ -105,7 +113,7 @@ export function parseSyntax(text: string): SyntaxDefinition {
 
 export function restoreSyntax(text: string | null): SyntaxDefinition[] {
   const raw: unknown = text ? JSON.parse(text) : [];
-  return asList(raw, '定義', maxDefinitions).reduce<SyntaxDefinition[]>((all, value) => putSyntax(all, validateSyntax(value)), []);
+  return asList(raw, '定義', maxDefinitions).reduce<SyntaxDefinition[]>((all, value) => mergeSyntax(all, validateSyntax(value), true), []);
 }
 
 const escapeHtml = (value: string) => value.replace(/[&<>]/g, (char) => char === '&' ? '&amp;' : char === '<' ? '&lt;' : '&gt;');

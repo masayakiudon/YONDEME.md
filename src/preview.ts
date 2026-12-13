@@ -4,7 +4,7 @@ import taskLists from 'markdown-it-task-lists';
 import { installMarkdownMarkup } from './markdown-markup.ts';
 import { installPreviewMath } from './preview-math.ts';
 import { installPreviewDiagrams } from './preview-diagrams.ts';
-import { codeHighlighter } from './code-highlight.ts';
+import { codeHighlighter, highlightJsonDocument } from './code-highlight.ts';
 import type { SyntaxDefinition } from './syntax-definitions.ts';
 import { isRelativeImageReference } from './local-images.ts';
 
@@ -50,6 +50,13 @@ export function renderMarkdown(text: string, definitions: SyntaxDefinition[] = [
     }
   }
   return parser.renderer.render(tokens, { ...parser.options, highlight: codeHighlighter(definitions) }, environment);
+}
+
+export function renderJsonPreview(text: string): string {
+  const end = 1 + (text.match(/\r\n?|\n/g)?.length ?? 0);
+  const html = highlightJsonDocument(text) ?? parser.utils.escapeHtml(text);
+  return '<pre class="json-preview"><code class="language-json" data-source-line="0" data-source-end="' +
+    end + '">' + html + '</code></pre>';
 }
 
 const cellLineSpan = (row: string[]) => 1 + row.reduce((sum, cell) => sum + (cell.match(/\r\n?|\n/g)?.length ?? 0), 0);

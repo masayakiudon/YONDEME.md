@@ -25,7 +25,7 @@
 ## Markdownでできること
 
 - 横にスクロールできる表、脚注カード、注意枠、LaTeX 数式、Mermaid・WaveDrom・Vega-Lite の図。[対応記法とサンプル](docs/markdown-preview.md)
-- Shell・Python のコード色分け。ほかの言語や独自の記法も、[言語定義 JSON](docs/syntax/README.md) をインポートして追加できます。
+- Shell・Python・JSON のコード色分け。単体の JSON ファイルも Preview で色分けします。ほかの言語や独自の記法も、[言語定義 JSON](docs/syntax/README.md) をインポートして追加できます。
 
 > [!TIP]
 > この README を Yomu で開き、Preview と Source を切り替えると、注意枠やコードの書き方と表示を見比べられます。

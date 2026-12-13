@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Highlight JSON in Markdown code blocks and in standalone JSON Preview without changing the original formatting.
+
 - Link Source and Preview scrolling to the same document lines in split view.
 
 - Close and reopen the file sidebar on desktop without resizing the window.
