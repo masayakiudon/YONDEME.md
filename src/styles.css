@@ -287,3 +287,18 @@ body { margin: 0; min-width: 320px; min-height: 100vh; min-height: 100dvh; }
 .markdown-body .choose-image-folder { margin: 0 0 .7rem; }
 .markdown-body .image-folder-request .choose-image-folder { margin-bottom: 0; }
 .markdown-body .local-image-unavailable { color: var(--muted); }
+
+/* A desktop collapse preference is separate from the narrow-screen drawer. */
+@media (min-width: 701px) {
+  .desktop-sidebar-hidden { grid-template-columns: minmax(0, 1fr); }
+  .desktop-sidebar-hidden > .sidebar { display: none; }
+  .toolbar .desktop-sidebar-toggle { flex: none; font-size: 18px; padding: 4px 8px; line-height: 1.2; }
+}
+@media (max-width: 700px) { .desktop-sidebar-toggle { display: none; } }
+
+.document-panes { display: flex; flex: 1; min-width: 0; min-height: 0; }
+.source-pane, .preview-pane { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.comparing > .source-pane { border-right: 1px solid var(--line); }
+.pane-label { padding: 7px 16px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.comparing :is(.source-view, .document-view, .preview-heading-trail) { padding-inline: clamp(12px, 2vw, 28px); }
+.compare-help { color: var(--muted); font-size: 12px; }

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Close and reopen the file sidebar on desktop without resizing the window.
+- Optionally display Source and Preview side by side, with a single view at narrower widths.
+- Align the macOS, Windows, iOS, Android, and Web/PWA version metadata at 1.1.0.
+
 - Fix macOS Finder document opens and let desktop users drop supported files onto the window. Grant access only to those files.
 
 - Fix Web preview image folders when the browser returns two handles for the same unchanged Markdown; show image read failures in Preview.

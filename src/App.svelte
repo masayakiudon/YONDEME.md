@@ -133,6 +133,9 @@
   const headingDepths = [1, 2, 3, 4, 5, 6];
   let settingsOpen = false;
   let sidebarOpen = false;
+  let desktopSidebarHidden = false;
+  let compareViews = false;
+  let workspaceWidth = 0;
   let notice = '';
   let hoveredLink = '';
   let imageFolderRevision = 0;
@@ -184,12 +187,17 @@
   $: selectedPalette = palettes.find((palette) => palette.id === selectedPaletteId) ?? palettes[0];
   $: kind = active ? documentKind(active.name) : 'text';
   $: visibleMode = kind === 'text' ? 'source' : mode;
-  $: preview = active && visibleMode === 'preview' && kind !== 'plain'
+  // Below this width, keep the chosen single view rather than squeeze two panes.
+  $: comparing = !!active && compareViews && workspaceWidth >= 720 && kind !== 'text';
+  $: showSource = comparing || visibleMode === 'source';
+  $: showPreview = comparing || visibleMode === 'preview';
+  $: searchView = comparing ? 'preview' : visibleMode;
+  $: preview = active && showPreview && kind !== 'plain'
     ? previewDocument(kind, active.draft.text, previewPermissions.table, syntaxDefinitions) : null;
   $: if (sessionReady) scheduleSession(documents, activeId, mode, previewEdit);
   $: rendered = preview?.html ? DOMPurify.sanitize(preview.html, { USE_PROFILES: { html: true } }) : '';
   $: showImageFolder = needsImageFolder(rendered, active?.id, imageFolderRevision);
-  $: if (searchOpen && !composingSearch) queueSearch(searchQuery, active?.id, active?.draft.text, visibleMode, rendered);
+  $: if (searchOpen && !composingSearch) queueSearch(searchQuery, active?.id, active?.draft.text, searchView, rendered);
   $: if (typeof document !== 'undefined' && selectedPalette) {
     for (const [variable, value] of Object.entries(selectedPalette.variables)) {
       document.documentElement.style.setProperty(variable, value);
@@ -246,6 +254,8 @@
       const storedPalette = localStorage.getItem('yomu-color-palette');
       if (storedPalette && palettes.some((palette) => palette.id === storedPalette)) selectedPaletteId = storedPalette;
       sourceWrap = localStorage.getItem('yomu-source-wrap') === 'true';
+      desktopSidebarHidden = localStorage.getItem('yomu-desktop-sidebar-hidden') === 'true';
+      compareViews = localStorage.getItem('yomu-compare-views') === 'true';
       const storedTableMode = localStorage.getItem('yomu-table-mode');
       if (storedTableMode === 'fit' || storedTableMode === 'scroll') tableMode = storedTableMode;
       const heading = JSON.parse(localStorage.getItem('yomu-heading-trail') ?? '{}');
@@ -692,12 +702,33 @@
     }
   }
 
+  function toggleDesktopSidebar() {
+    desktopSidebarHidden = !desktopSidebarHidden;
+    settingsOpen = false;
+    try { localStorage.setItem('yomu-desktop-sidebar-hidden', String(desktopSidebarHidden)); }
+    catch { /* Keep the choice for this session. */ }
+  }
+
+  async function setCompareViews(enabled: boolean) {
+    const owner = active?.id;
+    const view = currentView();
+    const anchor = view && readDocumentPosition(view);
+    compareViews = enabled;
+    settingsOpen = false;
+    try { localStorage.setItem('yomu-compare-views', String(enabled)); }
+    catch { /* Keep the choice for this session. */ }
+    await tick();
+    if (!owner || active?.id !== owner || compareViews !== enabled || !comparing || !anchor) return;
+    const other = visibleMode === 'source' ? previewArticle : sourceArticle;
+    if (other) restoreDocumentPosition(other, anchor);
+  }
+
   function currentView() {
     return visibleMode === 'source' ? sourceArticle : previewArticle;
   }
 
   async function switchMode(next: 'source' | 'preview') {
-    if (!active || next === visibleMode || (next === 'preview' && kind === 'text')) return;
+    if (!active || comparing || next === visibleMode || (next === 'preview' && kind === 'text')) return;
     const id = active.id;
     const oldView = currentView();
     const anchor = oldView && readDocumentPosition(oldView);
@@ -755,7 +786,7 @@
     const generation = ++searchGeneration;
     searchTimer = window.setTimeout(async () => {
       await tick();
-      if (!searchOpen || generation !== searchGeneration || active?.id !== id || visibleMode !== display) return;
+      if (!searchOpen || generation !== searchGeneration || active?.id !== id || searchView !== display) return;
       const jump = query !== indexedQuery;
       indexedQuery = query;
       sourceHits = display === 'source' && sourceArticle ? findText(sourceArticle.value, query) : [];
@@ -772,9 +803,9 @@
     if (!hitCount) return;
     currentHit = (index + hitCount) % hitCount;
     stopPreviewScroll?.();
-    if (visibleMode === 'source' && sourceArticle && sourceHits[currentHit]) {
+    if (searchView === 'source' && sourceArticle && sourceHits[currentHit]) {
       showSourceMatch(sourceArticle, sourceHits[currentHit]);
-    } else if (visibleMode === 'preview' && previewArticle && previewHits[currentHit]) {
+    } else if (searchView === 'preview' && previewArticle && previewHits[currentHit]) {
       highlightMatches(previewHits, currentHit, false);
       showPreviewMatch(previewArticle, previewHits[currentHit]);
     }
@@ -782,11 +813,11 @@
 
   function searchShortcut(event: KeyboardEvent) {
     if (event.key === 'Escape' && searchOpen && !event.defaultPrevented &&
-        !modal && !(previewEdit?.id === active?.id && visibleMode === 'preview')) {
+        !modal && !(previewEdit?.id === active?.id && showPreview)) {
       event.preventDefault();
       closeSearch();
     } else if ((event.metaKey || event.ctrlKey) && !event.altKey &&
-        event.key.toLowerCase() === 'f' && active && !modal && !(previewEdit?.id === active.id && visibleMode === 'preview')) {
+        event.key.toLowerCase() === 'f' && active && !modal && !(previewEdit?.id === active.id && showPreview)) {
       event.preventDefault();
       void openSearch();
     }
@@ -912,7 +943,7 @@
   }
 
   function requestPreviewEdit(cell?: HTMLElement) {
-    if (!active || visibleMode !== 'preview') return;
+    if (!active || !showPreview) return;
     if (previewEdit) {
       if (previewEdit.id !== active.id) notice = '別のタブに編集中の箇所があります。先に確定または取り消してください。';
       else document.querySelector<HTMLTextAreaElement>('.preview-editor textarea')?.focus({ preventScroll: true });
@@ -1252,7 +1283,7 @@
     if (!edit || !view) return;
     stopPreviewScroll?.();
     const restore = holdPreviewPosition(view, edit.position ?? readPreviewPosition(view),
-      () => !previewEdit && active?.id === edit.id && visibleMode === 'preview' && previewArticle === view);
+      () => !previewEdit && active?.id === edit.id && showPreview && previewArticle === view);
     stopPreviewScroll = restore.stop;
     void tick().then(restore.restore);
   }
@@ -1328,8 +1359,8 @@
 
 <svelte:head><meta name="description" content="ローカル文書向け Markdown ビューア PoC" /></svelte:head>
 
-<div class:sidebar-open={sidebarOpen} class="app-shell">
-  <aside class="sidebar" aria-label="開いているファイル">
+<div class:sidebar-open={sidebarOpen} class:desktop-sidebar-hidden={desktopSidebarHidden} class="app-shell">
+  <aside id="file-sidebar" class="sidebar" aria-label="開いているファイル">
     <div class="sidebar-heading">
       <strong>Yomu</strong>
       <span class="sidebar-count">{documents.length} files</span>
@@ -1358,6 +1389,12 @@
             <button class:selected={tableMode === 'fit'} aria-pressed={tableMode === 'fit'} onclick={() => selectTableMode('fit')}>画面幅に収める</button>
             <button class:selected={tableMode === 'scroll'} aria-pressed={tableMode === 'scroll'} onclick={() => selectTableMode('scroll')}>表を横スクロール</button>
           </div>
+          <fieldset class="heading-settings">
+            <legend>文書の表示</legend>
+            <label><input type="checkbox" checked={compareViews}
+              onchange={(event) => setCompareViews(event.currentTarget.checked)} />SourceとPreviewを左右に並べる</label>
+            <small class="compare-help">幅が狭いときは、通常の切り替え表示になります。</small>
+          </fieldset>
           <fieldset class="source-settings heading-settings">
             <legend>Sourceの表示</legend>
             <label><input type="checkbox" checked={sourceWrap}
@@ -1424,8 +1461,12 @@
   </aside>
   {#if sidebarOpen}<button class="sidebar-scrim" aria-label="メニューを閉じる" onclick={() => (sidebarOpen = false)}></button>{/if}
 
-  <main class="workspace">
+  <main class="workspace" bind:clientWidth={workspaceWidth}>
     <header class="toolbar">
+      <button type="button" class="desktop-sidebar-toggle" onclick={toggleDesktopSidebar}
+        aria-controls="file-sidebar" aria-expanded={!desktopSidebarHidden}
+        aria-label={desktopSidebarHidden ? '左ペインを開く' : '左ペインを閉じる'}
+        title={desktopSidebarHidden ? '左ペインを開く' : '左ペインを閉じる'}>{desktopSidebarHidden ? '»' : '«'}</button>
       <button class="mobile-files" onclick={() => (sidebarOpen = !sidebarOpen)} aria-label={sidebarOpen ? 'ファイル一覧を閉じる' : 'ファイル一覧を開く'} aria-expanded={sidebarOpen}>☰</button>
       <div class="document-title-group">
         <strong class="document-title">{active?.name ?? '文書を開いてください'}</strong>
@@ -1463,16 +1504,21 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
         </button>
         <button onclick={copySource}>原文をコピー</button>
-        <div class="segmented" aria-label="表示モード">
-          <button class:selected={visibleMode === 'source'} onclick={() => switchMode('source')}>Source</button>
-          <button class:selected={visibleMode === 'preview'} disabled={kind === 'text'} onclick={() => switchMode('preview')}>Preview</button>
-        </div>
+        {#if comparing}
+          <button type="button" class="compare-toggle" title="左右表示を終了" aria-label="左右表示を終了"
+            onclick={() => setCompareViews(false)}>左右表示を終了</button>
+        {:else}
+          <div class="segmented" aria-label="表示モード">
+            <button class:selected={visibleMode === 'source'} onclick={() => switchMode('source')}>Source</button>
+            <button class:selected={visibleMode === 'preview'} disabled={kind === 'text'} onclick={() => switchMode('preview')}>Preview</button>
+          </div>
+        {/if}
       </div>
     </header>
     {#if searchOpen}
       <form class="document-search" role="search" aria-label="文書内検索"
         onsubmit={(event) => { event.preventDefault(); showHit(currentHit + 1); }}>
-        <input bind:this={searchInput} bind:value={searchQuery} type="search" aria-label="検索語" placeholder="文書内を検索"
+        <input bind:this={searchInput} bind:value={searchQuery} type="search" aria-label="検索語" placeholder={comparing ? "Preview内を検索" : "文書内を検索"}
           spellcheck="false" autocapitalize="off" autocomplete="off" enterkeyhint="search"
           oncompositionstart={() => { composingSearch = true; window.clearTimeout(searchTimer); ++searchGeneration; }}
           oncompositionend={() => { composingSearch = false; }}
@@ -1489,12 +1535,20 @@
     {#if storageFailed}<p class="notice" role="status">下書きを端末に保持できません。アプリを閉じる前に必要な内容を保存してください。</p>{/if}
     {#if notice}<p class="notice" role="status">{notice}</p>{/if}
     {#if active}
-      {#if visibleMode === 'source'}
+      <div class="document-panes" class:comparing>
+      {#if showSource}
+        <div class="source-pane">
+        {#if comparing}<div class="pane-label" aria-hidden="true">Source</div>{/if}
         {#key active.id}
           <textarea bind:this={sourceArticle} class="source-view" class:source-wrap={sourceWrap} wrap={sourceWrap ? 'soft' : 'off'} value={active.draft.text} aria-label="原文" spellcheck="false"
+            readonly={previewEdit?.id === active.id}
             autocapitalize="off" autocomplete="off" oninput={(event) => editSource(active.id, event.currentTarget.value)}></textarea>
         {/key}
-      {:else}
+        </div>
+      {/if}
+      {#if showPreview}
+        <div class="preview-pane">
+        {#if comparing}<div class="pane-label" aria-hidden="true">Preview</div>{/if}
         <div class="preview-shell">
         {#if kind === 'markdown' && headingTrailEnabled && headingOwner === active.id && headingText}
           <div class="preview-heading-trail" aria-label="現在の見出し"
@@ -1533,11 +1587,13 @@
         </article>
         {#if hoveredLink}<div class="link-preview" aria-hidden="true">{hoveredLink}</div>{/if}
         </div>
+        </div>
       {/if}
+      </div>
     {:else}
       <div class="empty-state"><h1>文書を開く</h1><p>Markdown、テキスト、JSON、CSV、TSV ファイルを選択してください。</p><button class="open-button" onclick={chooseFiles}>ファイルを選ぶ</button></div>
     {/if}
-    {#if previewEdit && previewEdit.id === active?.id && visibleMode === 'preview'}
+    {#if previewEdit && previewEdit.id === active?.id && showPreview}
       <section class="preview-editor" aria-label={previewEdit.kind === 'plain' ? '本文を編集' : 'セルを編集'} use:placePreviewEditor>
         <label for="preview-input">{previewEdit.kind === 'plain' ? '本文を編集' : ((previewEdit.row + 1) + '行 ' + (previewEdit.column + 1) + '列を編集')}</label>
         <textarea id="preview-input" rows={previewEdit.kind === 'tsv' ? 1 : 4} value={previewEdit.value} spellcheck="false"
