@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show successful saves next to the document title without shifting the document. Bump to 0.8.1.
+
 - Add VS Code Light+-inspired Shell/Python highlighting, optional JSON language definitions, and creation and renaming of blank unsaved drafts. Bump to 0.8.0.
 
 - Replace the palette preset list with a compact dropdown and keep the settings panel open when changing colours. Bump to 0.7.1.

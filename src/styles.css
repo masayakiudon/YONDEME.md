@@ -115,7 +115,7 @@ body { margin: 0; min-width: 320px; min-height: 100vh; min-height: 100dvh; }
   .mobile-files { display: inline-block; }
   .toolbar-actions { gap: 5px; flex-basis: 100%; justify-content: flex-end; margin-left: 0; }
   .toolbar button { font-size: 12px; padding: 7px; }
-  .document-title { flex: 1; min-width: 0; max-width: none; }
+  .document-title { min-width: 0; max-width: none; }
   .document-view { padding: 24px 20px 56px; }
   .markdown-body { font-size: 16px; }
   .markdown-body h1 { font-size: 1.9em; }
@@ -233,3 +233,5 @@ body { margin: 0; min-width: 320px; min-height: 100vh; min-height: 100dvh; }
 .markdown-body pre .hljs-title, .markdown-body pre .hljs-built_in { color: #795e26; }
 .markdown-body pre .hljs-type { color: #176b65; }
 .markdown-body pre .hljs-variable, .markdown-body pre .hljs-subst { color: #001e62; }
+
+.save-status { flex: none; font-size: 12px; color: var(--accent-strong); white-space: nowrap; }

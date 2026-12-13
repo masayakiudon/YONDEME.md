@@ -126,6 +126,7 @@
   let settingsOpen = false;
   let sidebarOpen = false;
   let notice = '';
+  let savedDocumentId = '';
   let saveMenuOpen = false;
   let savingId: string | null = null;
   let modal: Modal | null = null;
@@ -513,6 +514,7 @@
   }
 
   function editSource(id: string, text: string) {
+    if (savedDocumentId === id) savedDocumentId = '';
     documents = documents.map((doc) => doc.id === id && doc.draft.text !== text
       ? { ...doc, draft: { ...doc.draft, text } }
       : doc);
@@ -538,6 +540,7 @@
   }
 
   async function saveDocument(asCopy: boolean) {
+    savedDocumentId = '';
     saveMenuOpen = false;
     if (!active || savingId) return;
     const snapshot = active;
@@ -609,7 +612,7 @@
       documents = documents.map((doc) => doc.id === snapshot.id
         ? { ...doc, name, target, newFile: undefined, draft: markSaved(doc.draft, snapshot.draft, encoded) }
         : doc);
-      notice = name + ' を保存しました。';
+      savedDocumentId = snapshot.id;
     } catch (error) {
       if (!wasCancelled(error)) {
         notice = asCopy
@@ -777,6 +780,7 @@
   }
 
   function removeDocument(id: string) {
+    if (savedDocumentId === id) savedDocumentId = '';
     horizontalPositions.delete(id);
     if (documents.length === 1 && searchOpen) closeSearch();
     documents = documents.filter((doc) => doc.id !== id);
@@ -1072,6 +1076,9 @@
               <path d="m4 16-1 5 5-1L20 8l-4-4zM14 6l4 4" />
             </svg>
           </button>
+        {/if}
+        {#if active && savedDocumentId === active.id && !hasUnsaved(active, previewEdit)}
+          <span class="save-status" role="status" title={active.name + ' を保存しました。'}>保存しました</span>
         {/if}
       </div>
       {#if active}
