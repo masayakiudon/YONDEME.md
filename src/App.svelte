@@ -876,8 +876,8 @@
             <div><strong>設定</strong><small>配色と文書の表示</small></div>
             <button class="palette-close" aria-label="閉じる" onclick={() => (settingsOpen = false)}>×</button>
           </div>
-          <label class="palette-select">配色プリセット
-            <select value={selectedPaletteId} onchange={(event) => selectPalette(event.currentTarget.value)}>
+          <label class="palette-select">配色
+            <select aria-label="配色プリセット" value={selectedPaletteId} onchange={(event) => selectPalette(event.currentTarget.value)}>
               {#each palettes as palette (palette.id)}
                 <option value={palette.id}>{palette.name}</option>
               {/each}
