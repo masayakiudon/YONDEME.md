@@ -25,6 +25,36 @@ export function sourceLineHeight(node: HTMLTextAreaElement) {
   return Number.parseFloat(getComputedStyle(node).lineHeight) || 24;
 }
 
+// A textarea does not expose soft-wrap geometry. Measure its text in a
+// temporary, identically sized layout without modifying the textarea.
+export function measureWrappedSource<T>(node: HTMLTextAreaElement, measure: (y: (offset: number) => number) => T): T {
+  const style = getComputedStyle(node);
+  const mirror = document.createElement('div');
+  mirror.setAttribute('aria-hidden', 'true');
+  Object.assign(mirror.style, {
+    position: 'fixed', left: '0', top: '0', visibility: 'hidden', pointerEvents: 'none',
+    boxSizing: 'border-box', width: node.clientWidth + 'px',
+    padding: style.padding, font: style.font, lineHeight: style.lineHeight,
+    letterSpacing: style.letterSpacing, wordSpacing: style.wordSpacing,
+    tabSize: style.tabSize, whiteSpace: style.whiteSpace, overflowWrap: style.overflowWrap,
+    wordBreak: style.wordBreak, direction: style.direction, textAlign: style.textAlign,
+  });
+  const text = document.createTextNode(node.value + '\u200b');
+  mirror.append(text);
+  document.body.append(mirror);
+  try {
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.collapse(true);
+    const origin = range.getBoundingClientRect().top;
+    return measure((offset) => {
+      range.setStart(text, offset);
+      range.collapse(true);
+      return range.getBoundingClientRect().top - origin;
+    });
+  } finally { mirror.remove(); }
+}
+
 function maxScroll(node: HTMLElement) {
   return Math.max(0, node.scrollHeight - node.clientHeight);
 }
@@ -66,6 +96,16 @@ export function readDocumentPosition(node: HTMLElement): Anchor {
   const ratio = maximum ? node.scrollTop / maximum : 0;
   if (node.scrollTop <= 1) return { line: 0, fraction: 0, ratio: 0 };
   if (node instanceof HTMLTextAreaElement) {
+    if (node.wrap === 'soft') {
+      const starts = lineStarts(node.value);
+      return measureWrappedSource(node, (y) => {
+        const line = Math.max(0, previousIndex(starts.length, (i) => y(starts[i]) <= node.scrollTop + 1));
+        const top = y(starts[line]);
+        const next = line + 1 < starts.length ? y(starts[line + 1]) : y(node.value.length) + sourceLineHeight(node);
+        const fraction = Math.max(0, Math.min(0.99, (node.scrollTop - top) / Math.max(1, next - top)));
+        return { line, fraction, ratio };
+      });
+    }
     const index = node.scrollTop / sourceLineHeight(node);
     return { line: Math.floor(index), fraction: index % 1, ratio };
   }
@@ -84,6 +124,16 @@ export function restoreDocumentPosition(node: HTMLElement, anchor: Anchor) {
   if (!anchor.ratio) { node.scrollTop = 0; return; }
   if (anchor.ratio >= 0.999) { node.scrollTop = maxScroll(node); return; }
   if (node instanceof HTMLTextAreaElement) {
+    if (node.wrap === 'soft' && anchor.line >= 0) {
+      const starts = lineStarts(node.value);
+      const line = Math.min(anchor.line, starts.length - 1);
+      node.scrollTop = measureWrappedSource(node, (y) => {
+        const top = y(starts[line]);
+        const next = line + 1 < starts.length ? y(starts[line + 1]) : y(node.value.length) + sourceLineHeight(node);
+        return top + Math.floor((next - top) * anchor.fraction / sourceLineHeight(node)) * sourceLineHeight(node);
+      });
+      return;
+    }
     node.scrollTop = anchor.line >= 0
       ? (anchor.line + anchor.fraction) * sourceLineHeight(node) : maxScroll(node) * anchor.ratio;
     return;

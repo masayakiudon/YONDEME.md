@@ -1,3 +1,5 @@
+mod document_links;
+
 use std::sync::Mutex;
 
 use tauri::{Emitter, Manager};
@@ -96,10 +98,12 @@ fn android_document_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 pub fn run() {
     tauri::Builder::default()
         .manage(OpenedFiles::default())
+        .manage(document_links::LinkRoots::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
         .plugin(android_document_plugin())
-        .invoke_handler(tauri::generate_handler![opened_files, android_open_documents, android_read_syntax, android_document_info])
+        .invoke_handler(tauri::generate_handler![opened_files, android_open_documents, android_read_syntax, android_document_info, document_links::read_linked_document, document_links::open_preview_url])
         .build(tauri::generate_context!())
         .expect("error while building Tauri application")
         .run(|app, event| {

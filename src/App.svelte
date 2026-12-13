@@ -5,6 +5,7 @@
   import { open, save } from '@tauri-apps/plugin-dialog';
   import { readFile, writeTextFile } from '@tauri-apps/plugin-fs';
   import DOMPurify from 'dompurify';
+  import { classifyPreviewLink, headingForFragment, nativeLinkPath } from './document-links';
   import { parseDelimited, parseDelimitedWithLines, replaceDelimitedCell } from './delimited';
   import { renderMarkdown, renderDelimitedTable } from './preview';
   import { maxSyntaxBytes, parseSyntax, putSyntax, restoreSyntax, syntaxStorageKey, type SyntaxDefinition } from './syntax-definitions';
@@ -117,6 +118,7 @@
   let activeId = documents[0].id;
   let mode: 'preview' | 'source' = 'preview';
   let selectedPaletteId = 'red';
+  let sourceWrap = false;
   let tableMode: 'fit' | 'scroll' = 'scroll';
   let headingTrailEnabled = false;
   let headingDepth = 2;
@@ -126,6 +128,10 @@
   let settingsOpen = false;
   let sidebarOpen = false;
   let notice = '';
+  let hoveredLink = '';
+  const linkOrigins = new Map<string, string>();
+  const linkPositions = new Map<string, ReturnType<typeof readPreviewPosition>>();
+  const browserLinkRoots = new Map<string, { root: FileSystemDirectoryHandle; parent: string[] }>();
   let savedDocumentId = '';
   let saveMenuOpen = false;
   let savingId: string | null = null;
@@ -227,6 +233,7 @@
     try {
       const storedPalette = localStorage.getItem('yomu-color-palette');
       if (storedPalette && palettes.some((palette) => palette.id === storedPalette)) selectedPaletteId = storedPalette;
+      sourceWrap = localStorage.getItem('yomu-source-wrap') === 'true';
       const storedTableMode = localStorage.getItem('yomu-table-mode');
       if (storedTableMode === 'fit' || storedTableMode === 'scroll') tableMode = storedTableMode;
       const heading = JSON.parse(localStorage.getItem('yomu-heading-trail') ?? '{}');
@@ -680,7 +687,7 @@
     const oldView = currentView();
     const anchor = oldView && readDocumentPosition(oldView);
     const offsets = horizontalPositions.get(id) ?? { source: 0, preview: [] };
-    if (sourceArticle && visibleMode === 'source') offsets.source = sourceArticle.scrollLeft;
+    if (sourceArticle && visibleMode === 'source' && !sourceWrap) offsets.source = sourceArticle.scrollLeft;
     if (previewArticle && visibleMode === 'preview') {
       offsets.preview = Array.from(previewArticle.querySelectorAll('.table-scroll'), (table) => table.scrollLeft);
     }
@@ -693,7 +700,7 @@
     const view = currentView();
     if (!view || !anchor) return;
     restoreDocumentPosition(view, anchor);
-    if (next === 'source') view.scrollLeft = offsets.source;
+    if (next === 'source') { if (!sourceWrap) view.scrollLeft = offsets.source; }
     else {
       // Width caps are also applied in an animation frame.
       requestAnimationFrame(() => {
@@ -779,12 +786,35 @@
     }
   }
 
+  function restoreLinkPosition(id: string) {
+    const position = linkPositions.get(id);
+    if (!position) return;
+    mode = 'preview';
+    void tick().then(() => {
+      if (activeId !== id || !previewArticle) return;
+      linkPositions.delete(id);
+      const view = previewArticle;
+      stopPreviewScroll?.();
+      const restore = holdPreviewPosition(view, position, () => activeId === id && previewArticle === view);
+      stopPreviewScroll = restore.stop;
+      restore.restore();
+    });
+  }
+
   function removeDocument(id: string) {
+    hoveredLink = '';
+    linkPositions.delete(id);
+    browserLinkRoots.delete(id);
+    const parent = linkOrigins.get(id);
+    linkOrigins.delete(id);
     if (savedDocumentId === id) savedDocumentId = '';
     horizontalPositions.delete(id);
     if (documents.length === 1 && searchOpen) closeSearch();
     documents = documents.filter((doc) => doc.id !== id);
-    if (activeId === id) activeId = documents.at(-1)?.id ?? '';
+    if (activeId === id) {
+      activeId = documents.some((doc) => doc.id === parent) ? parent! : (documents.at(-1)?.id ?? '');
+      restoreLinkPosition(activeId);
+    }
     if (previewEdit?.id === id) previewEdit = null;
     modal = null;
   }
@@ -797,7 +827,9 @@
   }
 
   function selectDocument(id: string) {
+    hoveredLink = '';
     activeId = id;
+    restoreLinkPosition(id);
     if (previewEdit?.id === id) mode = 'preview';
     saveMenuOpen = false;
     sidebarOpen = false;
@@ -816,6 +848,24 @@
     if (headingOwner === owner && headingText?.parents === trail?.parents && headingText?.current === trail?.current) return;
     headingOwner = owner;
     headingText = trail;
+  }
+
+  async function saveSourceWrap(enabled: boolean) {
+    const editor = sourceArticle;
+    const id = active?.id;
+    const anchor = editor && readDocumentPosition(editor);
+    const offsets = id && horizontalPositions.get(id);
+    if (enabled && editor && id) {
+      horizontalPositions.set(id, { source: editor.scrollLeft, preview: offsets ? offsets.preview : [] });
+    }
+    sourceWrap = enabled;
+    try {
+      localStorage.setItem('yomu-source-wrap', String(enabled));
+    } catch { notice = '原文の折り返し設定を端末に保持できませんでした。'; }
+    await tick();
+    if (!editor || editor !== sourceArticle || active?.id !== id || sourceWrap !== enabled) return;
+    if (anchor) restoreDocumentPosition(editor, anchor);
+    if (!enabled && offsets) editor.scrollLeft = offsets.source;
   }
 
   function saveHeadingSettings(enabled: boolean, depth: number) {
@@ -867,10 +917,106 @@
     previewError = '';
   }
 
+  function jumpToPreviewHeading(fragment: string) {
+    if (!previewArticle) return;
+    if (!fragment) { previewArticle.scrollTop = 0; return; }
+    const heading = headingForFragment(previewArticle, fragment);
+    if (!heading) { notice = 'リンク先の見出しが見つかりません。'; return; }
+    heading.scrollIntoView({ block: 'start', inline: 'nearest' });
+  }
+
+  async function openPreviewLink(href: string) {
+    const origin = active;
+    const link = classifyPreviewLink(href);
+    hoveredLink = '';
+    notice = '';
+    if (link.kind === 'external') {
+      try {
+        if (isTauri()) await invoke('open_preview_url', { url: link.url });
+        else window.open(link.url, '_blank', 'noopener,noreferrer');
+      } catch { notice = 'リンクを外部ブラウザで開けませんでした。'; }
+      return;
+    }
+    if (link.kind === 'anchor') { jumpToPreviewHeading(link.fragment); return; }
+    if (link.kind === 'blocked' || !origin) { notice = 'このリンクはYomuでは開けません。'; return; }
+    const name = link.parts.at(-1)!;
+    const position = previewArticle && readPreviewPosition(previewArticle);
+    try {
+      let linked: OpenedDocument;
+      let browserLinkRoot: { root: FileSystemDirectoryHandle; parent: string[] } | undefined;
+      if (isTauri()) {
+        if (origin.target?.kind !== 'native') {
+          notice = '相対リンクを開くには、リンク元をファイルとして開いてください。';
+          return;
+        }
+        const source = origin.target.path;
+        const bytes = await invoke<ArrayBuffer>('read_linked_document', { source, parts: link.parts });
+        linked = { name, raw: decodeUtf8(bytes),
+          target: { kind: 'native', path: nativeLinkPath(source, link.parts), writable: false } };
+      } else {
+        const context = browserLinkRoots.get(origin.id);
+        const picker = window as FilePickerWindow;
+        if (!context && !picker.showDirectoryPicker) {
+          notice = 'このブラウザでは相対リンクを直接開けません。リンク先を「ファイルを開く」から選んでください。';
+          return;
+        }
+        const root = context?.root ?? await picker.showDirectoryPicker!({
+          mode: 'read', startIn: origin.target?.kind === 'browser' ? origin.target.handle : undefined
+        });
+        if (!context) {
+          try {
+            const source = await root.getFileHandle(origin.name);
+            if (origin.target?.kind === 'browser' && !await origin.target.handle.isSameEntry(source)) throw Error();
+          } catch {
+            notice = 'リンク元の文書が直接入っているフォルダを選んでください。';
+            return;
+          }
+        }
+        const parent = [...(context?.parent ?? [])];
+        for (const part of link.parts.slice(0, -1)) {
+          if (part === '..') {
+            if (!parent.length) { notice = '選択したフォルダの外にあるファイルは開けません。'; return; }
+            parent.pop();
+          } else parent.push(part);
+        }
+        let directory = root;
+        for (const part of parent) directory = await directory.getDirectoryHandle(part);
+        const handle = await directory.getFileHandle(name);
+        const file = await handle.getFile();
+        if (file.size > 8 * 1024 * 1024) { notice = 'リンク先は8 MBを超えています。「ファイルを開く」から選んでください。'; return; }
+        linked = { name, raw: await readUtf8(file), target: { kind: 'browser', handle } };
+        browserLinkRoots.set(origin.id, { root, parent: context?.parent ?? [] });
+        browserLinkRoot = { root, parent };
+      }
+      if (activeId !== origin.id) return;
+      if (position) linkPositions.set(origin.id, position);
+      await addDocuments([linked]);
+      if (activeId !== origin.id) linkOrigins.set(activeId, origin.id);
+      if (browserLinkRoot) browserLinkRoots.set(activeId, browserLinkRoot);
+      const openedId = activeId;
+      await tick();
+      if (activeId !== openedId) return;
+      if (link.fragment !== undefined && documentKind(name) === 'markdown') jumpToPreviewHeading(link.fragment);
+      else if (openedId !== origin.id) currentView()?.scrollTo(0, 0);
+    } catch (error) {
+      if (wasCancelled(error)) return;
+      notice = typeof error === 'string' ? error : 'リンク先のファイルを開けませんでした。ファイルの場所と権限を確認してください。';
+    }
+  }
+
   function previewActions(node: HTMLElement) {
     const from = (target: EventTarget | null) => target instanceof Element
       ? target.closest<HTMLElement>('[data-yomu-cell], [data-yomu-plain]') : null;
+    const anchor = (target: EventTarget | null) => target instanceof Element
+      ? target.closest<HTMLAnchorElement>('a[href]') : null;
     const click = (event: MouseEvent) => {
+      const link = anchor(event.target);
+      if (link) {
+        event.preventDefault();
+        const href = link.getAttribute('href');
+        if (href) void openPreviewLink(href);
+        return;
+      }
       const hit = from(event.target);
       if (hit && window.getSelection()?.isCollapsed !== false) requestPreviewEdit(hit);
     };
@@ -881,10 +1027,29 @@
         requestPreviewEdit(hit);
       }
     };
+    const auxclick = (event: MouseEvent) => {
+      if (event.button === 1 && anchor(event.target)) click(event);
+    };
+    const show = (event: PointerEvent) => {
+      if (event.pointerType !== 'touch') hoveredLink = anchor(event.target)?.getAttribute('href') ?? '';
+    };
+    const hide = (event: PointerEvent) => {
+      if (anchor(event.target) !== anchor(event.relatedTarget)) hoveredLink = '';
+    };
+    const leave = () => { hoveredLink = ''; };
     node.addEventListener('click', click);
+    node.addEventListener('auxclick', auxclick);
+    node.addEventListener('pointerover', show);
+    node.addEventListener('pointerout', hide);
+    node.addEventListener('pointerleave', leave);
     node.addEventListener('keydown', keydown);
     return { destroy() {
+      leave();
       node.removeEventListener('click', click);
+      node.removeEventListener('auxclick', auxclick);
+      node.removeEventListener('pointerover', show);
+      node.removeEventListener('pointerout', hide);
+      node.removeEventListener('pointerleave', leave);
       node.removeEventListener('keydown', keydown);
     }};
   }
@@ -1004,6 +1169,11 @@
             <button class:selected={tableMode === 'fit'} aria-pressed={tableMode === 'fit'} onclick={() => selectTableMode('fit')}>画面幅に収める</button>
             <button class:selected={tableMode === 'scroll'} aria-pressed={tableMode === 'scroll'} onclick={() => selectTableMode('scroll')}>表を横スクロール</button>
           </div>
+          <fieldset class="source-settings heading-settings">
+            <legend>Sourceの表示</legend>
+            <label><input type="checkbox" checked={sourceWrap}
+              onchange={(event) => saveSourceWrap(event.currentTarget.checked)} />右端で折り返す</label>
+          </fieldset>
           <fieldset class="heading-settings">
             <legend>Markdownの見出し</legend>
             <label><input type="checkbox" checked={headingTrailEnabled}
@@ -1131,7 +1301,7 @@
     {#if active}
       {#if visibleMode === 'source'}
         {#key active.id}
-          <textarea bind:this={sourceArticle} class="source-view" wrap="off" value={active.draft.text} aria-label="原文" spellcheck="false"
+          <textarea bind:this={sourceArticle} class="source-view" class:source-wrap={sourceWrap} wrap={sourceWrap ? 'soft' : 'off'} value={active.draft.text} aria-label="原文" spellcheck="false"
             autocapitalize="off" autocomplete="off" oninput={(event) => editSource(active.id, event.currentTarget.value)}></textarea>
         {/key}
       {:else}
@@ -1160,6 +1330,7 @@
             {@html rendered}
           {/if}
         </article>
+        {#if hoveredLink}<div class="link-preview" aria-hidden="true">{hoveredLink}</div>{/if}
         </div>
       {/if}
     {:else}

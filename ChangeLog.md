@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show link destinations on hover, open linked Markdown and JSON in separate tabs instead of navigating away, and add a persistent Source soft-wrap setting. Bump to 0.9.3.
+
 - Reuse the purple control-keyword styling for built-in Python highlighting while keeping its grammar and other token styles. Bump to 0.9.2.
 
 - Separate Verilog/SystemVerilog procedural and control words from declaration keywords in Preview. Bump to 0.9.1.

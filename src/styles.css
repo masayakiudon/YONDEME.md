@@ -64,6 +64,7 @@ body { margin: 0; min-width: 320px; min-height: 100vh; min-height: 100dvh; }
 .document-view, .source-view { flex: 1; min-height: 0; overflow: auto; }
 .document-view { padding: 38px clamp(22px, 6vw, 88px) 72px; }
 .source-view { resize: none; border: 0; padding: 30px clamp(22px, 6vw, 88px); background: var(--surface); color: var(--text); font: 14px/1.7 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre; tab-size: 2; outline: none; }
+.source-view.source-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
 .markdown-body { max-width: 1000px; width: 100%; margin: 0 auto; font-size: 16px; line-height: 1.75; overflow-wrap: anywhere; }
 .markdown-body h1, .markdown-body h2, .markdown-body h3 { line-height: 1.3; margin: 1.6em 0 .65em; }
 .markdown-body h1, .markdown-body h2 { border-bottom: 1px solid var(--heading-rule); padding-bottom: .35em; }
@@ -236,3 +237,22 @@ body { margin: 0; min-width: 320px; min-height: 100vh; min-height: 100dvh; }
 .markdown-body pre .hljs-variable, .markdown-body pre .hljs-subst { color: #001e62; }
 
 .save-status { flex: none; font-size: 12px; color: var(--accent-strong); white-space: nowrap; }
+
+.link-preview {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 5;
+  width: fit-content;
+  max-width: 100vw;
+  padding: .27rem .55rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0 5px 0 0;
+  font-size: .78rem;
+}

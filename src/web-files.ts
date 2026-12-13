@@ -10,6 +10,7 @@ const fileTypes = [{
 }];
 
 export type FilePickerWindow = Window & {
+  showDirectoryPicker?: (options: { mode: 'read'; startIn?: FileSystemHandle }) => Promise<FileSystemDirectoryHandle>;
   showOpenFilePicker?: (options: {
     multiple: boolean;
     types: typeof fileTypes;

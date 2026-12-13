@@ -1,4 +1,4 @@
-import { lineAt, lineStarts, sourceLineHeight } from './document-position.ts';
+import { lineAt, lineStarts, measureWrappedSource, sourceLineHeight } from './document-position.ts';
 
 export type TextMatch = { start: number; end: number };
 export type PreviewMatch = { first: Text; last: Text; start: number; end: number };
@@ -100,11 +100,12 @@ export function showSourceMatch(source: HTMLTextAreaElement, hit: TextMatch) {
   const starts = lineStarts(text);
   const line = lineAt(starts, hit.start);
   const height = sourceLineHeight(source);
-  const row = line * height;
+  const row = source.wrap === 'soft' ? measureWrappedSource(source, (y) => y(hit.start)) : line * height;
   source.setSelectionRange(hit.start, hit.end);
   if (row < source.scrollTop || row + height > source.scrollTop + source.clientHeight - 56) {
     source.scrollTop = row - source.clientHeight / 2;
   }
+  if (source.wrap === 'soft') return;
   const style = getComputedStyle(source);
   const context = document.createElement('canvas').getContext('2d');
   if (!context) return;
