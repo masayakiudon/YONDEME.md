@@ -1,10 +1,12 @@
 # ChangeLog
 
-## Unreleased
+## 1.0.0
 
 - Show the running build version unobtrusively at the bottom of the sidebar.
 
-- Render footnotes, GitHub-style alerts, LaTeX math, Mermaid flowcharts and sequence diagrams, WaveDrom timing diagrams, and static inline Vega-Lite charts in local Markdown Preview. Bump to 0.10.0.
+- Render footnotes, GitHub-style alerts, LaTeX math, Mermaid flowcharts and sequence diagrams, WaveDrom timing diagrams, and static inline Vega-Lite charts in local Markdown Preview.
+
+## 0.9.x and earlier previews
 
 - Load supported Markdown images relative to the source document with bounded, read-only access. Bump to 0.9.5.
 

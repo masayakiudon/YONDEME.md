@@ -4,6 +4,14 @@
 
 Tauri のアプリ識別子は既存インストールとの互換性を保つため `local.markdownviewer` を維持しています。画面・配布上の正式名称は Yomu です。
 
+## ダウンロード
+
+[GitHub Releases](https://github.com/masayakiudon/Yomu-MarkdownViewer/releases) から macOS・Windows・Android 版を入手できます。iPadでは、以下のWeb版をホーム画面に追加して使えます。
+
+- **macOS**：Apple Silicon / Intel 共通。ZIPを展開して使用します。Appleの公証は行っていません。
+- **Windows**：x64用の未署名インストーラーです。
+- **Android**：arm64用APKです。0.9.5と同じ署名で上書き更新できます。初期の Preview 2 とは署名が異なります。
+
 ## Web版（PWA）
 
 [ブラウザでYomuを開く](https://masayakiudon.github.io/yomu-web/)
@@ -61,7 +69,7 @@ LANのHTTPプレビューが白画面になる場合は、最新コードで `np
 
 LAN内の通常のHTTPアドレスではPWAのインストールやService Workerによるオフライン動作は確認できません。Chromeで「インストールできません」と表示されるのはこのためです。これらも試すには、端末が信頼する証明書を使ったHTTPS配信が必要です（`localhost` は開発用の例外ですが、別端末からMacのIPアドレスへ接続する場合は該当しません）。
 
-Android向けAPK (arm64-v8a、Android 7.0/API 24以降) は `dist/android/arm64/Yomu-android-arm64-private-test_v<version>.apk` です。`npm run build:android:arm64` はこのバージョン付きファイルと、従来名の `Yomu-android-arm64-private-test.apk` の両方を生成します。APKをUSB等で端末へ移し、ファイルアプリから開いてインストールしてください。Androidの設定で、そのファイルアプリに「不明なアプリのインストール」を許可する必要があります。APKとローカル署名鍵はGit管理・GitHub Release対象外です。GitHub Preview 2に添付した旧APKとは署名鍵が異なるため、旧APKを使っている場合は先にYomuをアンインストールしてから入れてください。
+Android向けAPK (arm64-v8a、Android 7.0/API 24以降) は `dist/android/arm64/Yomu-android-arm64-private-test_v<version>.apk` です。`npm run build:android:arm64` はこのバージョン付きファイルと、従来名の `Yomu-android-arm64-private-test.apk` の両方を生成します。APKをUSB等で端末へ移し、ファイルアプリから開いてインストールしてください。Androidの設定で、そのファイルアプリに「不明なアプリのインストール」を許可する必要があります。APKとローカル署名鍵はGit管理対象外です。GitHub Releasesには配布用APKのみを添付し、署名鍵は公開しません。GitHub Preview 2に添付した旧APKとは署名鍵が異なるため、旧APKを使っている場合は先にYomuをアンインストールしてから入れてください。
 
 Android ではアプリ内の「ファイルを開く」から CSV / TSV を選べます。ファイルアプリから開けるかは、ファイルアプリが渡す MIME タイプや URI によって異なります。
 
