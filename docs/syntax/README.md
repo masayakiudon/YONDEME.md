@@ -2,7 +2,7 @@
 
 In Settings, choose **言語定義（JSON）をインポート** and select one UTF-8 JSON file. Imported definitions are stored locally per installation.
 
-- [Verilog/SystemVerilog for Yomu 0.9.0 or later](verilog-systemverilog.yomu-syntax.json): keywords, types, system tasks, numbers and backtick directives/macros. Fence labels are `verilog`, `v`, `systemverilog`, `sv`, `vh` and `svh`. Importing it replaces the original `verilog` definition.
+- [Verilog/SystemVerilog for Yomu 0.9.1 or later](verilog-systemverilog.yomu-syntax.json): keywords, control words, types, system tasks, numbers and backtick directives/macros. Fence labels are `verilog`, `v`, `systemverilog`, `sv`, `vh` and `svh`. Importing it replaces the original `verilog` definition.
 - [Minimal Verilog definition](verilog.yomu-syntax.json): schema 1 example for older Yomu releases; labels `verilog` and `v`.
 
 ## Fields common to both versions
@@ -16,6 +16,7 @@ In Settings, choose **言語定義（JSON）をインポート** and select one 
 
 ## Optional fields in schema 2
 
+- `controlKeywords`: optional whole words in a separate purple token class (Yomu 0.9.1 or later). Do not repeat words from this list in other word lists.
 - `types` and `builtIns`: additional case-sensitive word lists with separate token classes. A word can appear in just one of these or `keywords`.
 - `numberStyle`: use `"verilog"` for decimal, real/exponent, time, based and unsized bit literals. Omit to leave numeric styling off.
 - `identifierPrefixes`: literal punctuation prefixes followed by an identifier. For example, a backtick colors the directive or macro name, not the rest of the line. Comments and strings take precedence.

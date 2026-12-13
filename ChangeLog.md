@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Separate Verilog/SystemVerilog procedural and control words from declaration keywords in Preview. Bump to 0.9.1.
+
 - Add optional schema 2 syntax definitions for separate type, number, system task and macro highlighting. Supply a Verilog/SystemVerilog definition and retain schema 1 compatibility. Bump to 0.9.0.
 
 - Show successful saves next to the document title without shifting the document. Bump to 0.8.1.

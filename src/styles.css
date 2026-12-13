@@ -227,6 +227,7 @@ body { margin: 0; min-width: 320px; min-height: 100vh; min-height: 100dvh; }
 /* VS Code Light+ inspired syntax colours over Yomu's existing background. */
 .markdown-body pre .hljs-comment, .markdown-body pre .hljs-quote { color: #006800; }
 .markdown-body pre .hljs-keyword, .markdown-body pre .hljs-meta { color: #0000cf; }
+.markdown-body pre .hljs-control { color: #811f91; }
 .markdown-body pre .hljs-string, .markdown-body pre .hljs-regexp { color: #a31515; }
 .markdown-body pre .hljs-number { color: #08724e; }
 .markdown-body pre .hljs-literal { color: #0000cf; }

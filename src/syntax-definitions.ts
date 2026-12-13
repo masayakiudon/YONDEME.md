@@ -3,6 +3,7 @@ export type SyntaxDefinition = {
   language: string;
   aliases: string[];
   keywords: string[];
+  controlKeywords?: string[];
   types?: string[];
   builtIns?: string[];
   numberStyle?: 'verilog';
@@ -52,7 +53,7 @@ export function validateSyntax(value: unknown): SyntaxDefinition {
   const version = data.schemaVersion;
   if (version !== 1 && version !== 2) throw Error('対応する書式は schemaVersion: 1 または 2 です。');
   const keys = ['schemaVersion', 'language', 'aliases', 'keywords', 'lineComments', 'blockComments', 'strings'];
-  allowedKeys(data, version === 1 ? keys : [...keys, 'types', 'builtIns', 'numberStyle', 'identifierPrefixes']);
+  allowedKeys(data, version === 1 ? keys : [...keys, 'controlKeywords', 'types', 'builtIns', 'numberStyle', 'identifierPrefixes']);
   const textList = (key: string, count: number, length: number, filter: RegExp) =>
     [...new Set(asList(data[key], key, count).map((item) => asText(item, key, length, filter)))];
   const language = asText(data.language, 'language', 32, label).toLowerCase();
@@ -74,14 +75,15 @@ export function validateSyntax(value: unknown): SyntaxDefinition {
   const definition: SyntaxDefinition = { schemaVersion: version, language, aliases, keywords: textList('keywords', 600, 64, keyword), lineComments, blockComments, strings };
   if (version === 1) return definition;
 
+  const controlKeywords = textList('controlKeywords', 600, 64, keyword);
   const types = textList('types', 600, 64, keyword);
   const builtIns = textList('builtIns', 600, 64, keyword);
-  const scopedWords = [...definition.keywords, ...types, ...builtIns];
+  const scopedWords = [...definition.keywords, ...controlKeywords, ...types, ...builtIns];
   if (new Set(scopedWords).size !== scopedWords.length) throw Error('同じ単語が複数の分類にあります。');
   const identifierPrefixes = textList('identifierPrefixes', 12, 12, /^[^\p{L}\p{N}_\s\u0000-\u001f\u007f]+$/u);
   if (identifierPrefixes.some((prefix) => markers.includes(prefix))) throw Error('記号がコメントまたは文字列の開始と重複しています。');
   if (data.numberStyle !== undefined && data.numberStyle !== 'verilog') throw Error('numberStyle の値が正しくありません。');
-  return { ...definition, types, builtIns, identifierPrefixes, ...(data.numberStyle === 'verilog' ? { numberStyle: 'verilog' } : {}) };
+  return { ...definition, controlKeywords, types, builtIns, identifierPrefixes, ...(data.numberStyle === 'verilog' ? { numberStyle: 'verilog' } : {}) };
 }
 
 export function putSyntax(definitions: SyntaxDefinition[], next: SyntaxDefinition): SyntaxDefinition[] {
@@ -111,6 +113,7 @@ const escapeHtml = (value: string) => value.replace(/[&<>]/g, (char) => char ===
 export function literalSyntax(definition: SyntaxDefinition) {
   const scopes = new Map<string, string>([
     ...definition.keywords.map((word) => [word, 'keyword'] as const),
+    ...(definition.controlKeywords ?? []).map((word) => [word, 'control'] as const),
     ...(definition.types ?? []).map((word) => [word, 'type'] as const),
     ...(definition.builtIns ?? []).map((word) => [word, 'built_in'] as const),
   ]);

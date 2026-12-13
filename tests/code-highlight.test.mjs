@@ -77,7 +77,9 @@ test('SystemVerilog schema 2 renders types, numbers, directives and system tasks
   const tick = String.fromCharCode(96);
   const fence = tick.repeat(3);
   const source = [
-    'parameter int THRESHOLD = 10;',
+    'module demo; parameter int THRESHOLD = 10;',
+    'always_ff if (enabled) begin end else begin end',
+    'task run; for(;;) iffy = 0; endtask',
     'output logic [DATA_WIDTH-1:0] count_out;',
     "assign x = 1'b1 + 8'hFF + 4'sb10xz + '0 + 12 'd 15 + 2.5e-3 + 10ns;",
     tick+'ifdef DEBUG',
@@ -90,7 +92,8 @@ test('SystemVerilog schema 2 renders types, numbers, directives and system tasks
   for (const label of ['verilog','v','systemverilog','SV','vh','svh']) {
     const html = renderMarkdown(fence+label+'\n'+source+'\n'+fence, definitions);
     for (const [scope, values] of [
-      ['keyword', ['parameter', 'output', 'assign']],
+      ['keyword', ['module', 'parameter', 'output', 'assign', 'begin', 'end']],
+      ['control', ['always_ff','if','else','task','for','endtask']],
       ['type', ['int', 'logic']],
       ['number', ['10','1','0',"1'b1","8'hFF","4'sb10xz","'0","12 'd 15",'2.5e-3','10ns']],
       ['preprocessor', [tick+'ifdef',tick+'include',tick+'WIDTH']],
@@ -108,7 +111,7 @@ test('SystemVerilog schema 2 renders types, numbers, directives and system tasks
     assert.equal(code.replace(/<\/?span(?: class="[^"]+")?>/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&'), source+'\n');
   }
   const literalOnly = renderMarkdown(fence+'verilog\n'+source+'\n'+fence, [legacy]);
-  assert.doesNotMatch(literalOnly, /hljs-(?:type|number|preprocessor)/);
+  assert.doesNotMatch(literalOnly, /hljs-(?:control|type|number|preprocessor)/);
 });
 
 test('optional syntax rules are validated and never accept user regex', async () => {
@@ -117,6 +120,7 @@ test('optional syntax rules are validated and never accept user regex', async ()
   assert.throws(() => validateSyntax({...data, numberStyle:'a.*'}), /numberStyle/);
   assert.throws(() => validateSyntax({...data, regex:['a.*']}), /未対応/);
   assert.throws(() => validateSyntax({...data, keywords:['int'], types:['int']}), /複数の分類/);
+  assert.throws(() => validateSyntax({...data, keywords:['if'], controlKeywords:['if']}), /複数の分類/);
   assert.throws(() => validateSyntax({...data, identifierPrefixes:['//'],lineComments:['//']}), /重複/);
   assert.throws(() => validateSyntax({...data, schemaVersion:1, types:['int']}), /未対応/);
 });
