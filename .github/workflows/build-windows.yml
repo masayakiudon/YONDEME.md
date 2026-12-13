@@ -22,6 +22,22 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run tauri build -- --target x86_64-pc-windows-msvc --bundles nsis -- --locked
+      - name: Verify Windows GUI subsystem
+        shell: pwsh
+        run: |
+          $path = "src-tauri/target/x86_64-pc-windows-msvc/release/markdown-viewer.exe"
+          $reader = [System.IO.BinaryReader]::new([System.IO.File]::OpenRead((Resolve-Path $path).Path))
+          try {
+            $reader.BaseStream.Position = 0x3c
+            $peOffset = $reader.ReadInt32()
+            $reader.BaseStream.Position = $peOffset
+            if ($reader.ReadUInt32() -ne 0x00004550) { throw "Invalid PE signature" }
+            $reader.BaseStream.Position = $peOffset + 24 + 68
+            $subsystem = $reader.ReadUInt16()
+            if ($subsystem -ne 2) { throw "Expected Windows GUI subsystem (2), got $subsystem" }
+          } finally {
+            $reader.Dispose()
+          }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Yomu-Windows-x64
