@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "language": "verilog",
+  "aliases": ["v"],
+  "keywords": ["module", "endmodule", "input", "output", "wire", "reg", "assign", "always", "begin", "end", "if", "else", "posedge", "negedge"],
+  "lineComments": ["//"],
+  "blockComments": [{ "start": "/*", "end": "*/" }],
+  "strings": [{ "quote": "\"", "escape": "\\" }]
+}

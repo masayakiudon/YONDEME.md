@@ -7,6 +7,7 @@
   import DOMPurify from 'dompurify';
   import { parseDelimited, parseDelimitedWithLines, replaceDelimitedCell } from './delimited';
   import { renderMarkdown, renderDelimitedTable } from './preview';
+  import { maxSyntaxBytes, parseSyntax, putSyntax, restoreSyntax, syntaxStorageKey, type SyntaxDefinition } from './syntax-definitions';
   import { readDocumentPosition, restoreDocumentPosition } from './document-position';
   import { clearSearchHighlights, findPreview, findText, highlightMatches, showPreviewMatch, showSourceMatch, type PreviewMatch, type TextMatch } from './document-search';
   import { trackHeadingTrail, type HeadingTrail } from './heading-trail';
@@ -15,6 +16,7 @@
   import { holdPreviewPosition, readPreviewPosition } from './preview-scroll';
   import { createDraft, encodeDraft, isDirty, markSaved, type Draft } from './draft';
   import { decodeUtf8, readUtf8, webDocumentTypes, type FilePickerWindow } from './web-files';
+  import { confirmDraftName, nextDraftName } from './document-name';
   import { loadSession, restoreTab, snapshotTab, writeSession, type PreviewEdit, type Session, type Target } from './session';
 
   const documentExtensions = ['md', 'markdown', 'txt', 'json', 'csv', 'tsv'];
@@ -28,8 +30,8 @@
     return 'text';
   }
 
-  function previewDocument(kind: ReturnType<typeof documentKind>, text: string, editable: boolean) {
-    if (kind === 'markdown') return { html: renderMarkdown(text), message: '', error: false };
+  function previewDocument(kind: ReturnType<typeof documentKind>, text: string, editable: boolean, definitions: SyntaxDefinition[]) {
+    if (kind === 'markdown') return { html: renderMarkdown(text, definitions), message: '', error: false };
     const label = kind.toUpperCase();
     try {
       const { rows, lines } = parseDelimitedWithLines(text, kind === 'tsv' ? '\t' : ',');
@@ -41,9 +43,9 @@
     }
   }
 
-  type Document = { id: string; name: string; draft: Draft; target?: Target };
+  type Document = { id: string; name: string; draft: Draft; target?: Target; newFile?: true };
   type OpenedDocument = { name: string; raw: string; target?: Target };
-  type Modal = { kind: 'discard' | 'download'; id: string };
+  type Modal = { kind: 'discard' | 'download' | 'rename'; id: string };
   const previewFormats = [
     { id: 'plain', label: 'プレーンテキスト', available: true },
     { id: 'markdown', label: 'Markdown', available: false },
@@ -128,7 +130,13 @@
   let savingId: string | null = null;
   let modal: Modal | null = null;
   let downloadName = '';
+  let renameValue = '';
+  let renameError = '';
   let fileInput: HTMLInputElement;
+  let syntaxInput: HTMLInputElement;
+  let syntaxDefinitions: SyntaxDefinition[] = [];
+  let syntaxNotice = '';
+  let importingSyntax = false;
   let previewPermissions: Record<PreviewFormat, boolean> = { plain: false, markdown: false, json: false, table: false };
   let previewEdit: PreviewEdit | null = null;
   let previewError = '';
@@ -153,13 +161,13 @@
   let sessionTimer: number | undefined;
   let storageFailed = false;
   const hasUnsaved = (doc: Document, pending?: PreviewEdit | null) =>
-    isDirty(doc.draft) || (pending?.id === doc.id && pending.value !== pending.initial);
+    doc.newFile === true || isDirty(doc.draft) || (pending?.id === doc.id && pending.value !== pending.initial);
   $: active = documents.find((doc) => doc.id === activeId) ?? documents[0];
   $: selectedPalette = palettes.find((palette) => palette.id === selectedPaletteId) ?? palettes[0];
   $: kind = active ? documentKind(active.name) : 'text';
   $: visibleMode = kind === 'text' ? 'source' : mode;
   $: preview = active && visibleMode === 'preview' && kind !== 'plain'
-    ? previewDocument(kind, active.draft.text, previewPermissions.table) : null;
+    ? previewDocument(kind, active.draft.text, previewPermissions.table, syntaxDefinitions) : null;
   $: if (sessionReady) scheduleSession(documents, activeId, mode, previewEdit);
   $: rendered = preview?.html ? DOMPurify.sanitize(preview.html, { USE_PROFILES: { html: true } }) : '';
   $: if (searchOpen && !composingSearch) queueSearch(searchQuery, active?.id, active?.draft.text, visibleMode, rendered);
@@ -213,6 +221,8 @@
   }
 
   onMount(() => {
+    try { syntaxDefinitions = restoreSyntax(localStorage.getItem(syntaxStorageKey)); }
+    catch { syntaxNotice = '保存した言語定義を読み込めませんでした。'; }
     try {
       const storedPalette = localStorage.getItem('yomu-color-palette');
       if (storedPalette && palettes.some((palette) => palette.id === storedPalette)) selectedPaletteId = storedPalette;
@@ -282,6 +292,60 @@
       }
       return readNativeDocument(url);
     }));
+  }
+
+  function applySyntaxFile(raw: string) {
+    const definition = parseSyntax(raw);
+    const replacing = syntaxDefinitions.some((entry) => entry.language === definition.language);
+    const next = putSyntax(syntaxDefinitions, definition);
+    localStorage.setItem(syntaxStorageKey, JSON.stringify(next));
+    syntaxDefinitions = next;
+    syntaxNotice = definition.language + (replacing ? ' の定義を更新しました。' : ' を追加しました。');
+  }
+
+  function removeSyntax(language: string) {
+    try {
+      const next = syntaxDefinitions.filter((entry) => entry.language !== language);
+      localStorage.setItem(syntaxStorageKey, JSON.stringify(next));
+      syntaxDefinitions = next;
+      syntaxNotice = language + ' を削除しました。';
+    } catch (error) {
+      syntaxNotice = error instanceof Error ? error.message : '設定を保存できませんでした。';
+    }
+  }
+
+  async function importBrowserSyntax(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    try {
+      if (file.size > maxSyntaxBytes) throw Error('定義ファイルは64 KB以下にしてください。');
+      applySyntaxFile(await readUtf8(file));
+    } catch (error) {
+      syntaxNotice = error instanceof Error ? error.message : '定義ファイルを読み込めませんでした。';
+    }
+  }
+
+  async function importSyntax() {
+    if (!isTauri()) { syntaxInput.click(); return; }
+    if (importingSyntax) return;
+    importingSyntax = true;
+    try {
+      const selected = androidTauri()
+        ? (await invoke<{ files: string[] }>('android_open_documents', { syntaxOnly: true })).files[0]
+        : await open({ multiple: false, directory: false, filters: [{ name: 'Yomu Syntax JSON', extensions: ['json'] }] });
+      if (!selected || Array.isArray(selected)) return;
+      if (androidTauri()) {
+        const { bytes } = await invoke<{ bytes: number[] }>('android_read_syntax', { uri: selected });
+        applySyntaxFile(decodeUtf8(Uint8Array.from(bytes)));
+      } else {
+        applySyntaxFile(decodeUtf8(await readFile(selected)));
+      }
+    } catch (error) {
+      if (!wasCancelled(error)) syntaxNotice = error instanceof Error ? error.message : String(error || '定義ファイルを読み込めませんでした。');
+    } finally {
+      importingSyntax = false;
+    }
   }
 
   async function openFiles(input?: FileList | null) {
@@ -407,6 +471,47 @@
     if (!opened && files.length) notice = '対応しているのは ' + acceptedExtensions.join('、') + ' です';
   }
 
+  function createDocument() {
+    if (!sessionReady) return;
+    const doc = { id: createDocumentId(), name: nextDraftName(documents.map((tab) => tab.name)),
+      draft: createDraft(''), newFile: true as const };
+    documents = [...documents, doc];
+    activeId = doc.id;
+    mode = 'source';
+    saveMenuOpen = false;
+    settingsOpen = false;
+    sidebarOpen = false;
+    notice = '';
+    flushSession();
+  }
+
+  function beginRename() {
+    if (!active?.newFile || savingId === active.id) return;
+    if (previewEdit?.id === active.id && previewEdit.value !== previewEdit.initial) {
+      notice = 'プレビューの編集中の箇所を確定してから、ファイル名を変更してください。';
+      return;
+    }
+    renameValue = active.name;
+    renameError = '';
+    modal = { kind: 'rename', id: active.id };
+  }
+
+  function finishRename(id: string) {
+    const doc = documents.find((tab) => tab.id === id);
+    if (!doc?.newFile) return;
+    const name = confirmDraftName(renameValue, doc.name);
+    if (!name) {
+      renameError = 'ファイル名を確認してください。区切り記号などは使えません。';
+      return;
+    }
+    if (previewEdit?.id === id) previewEdit = null;
+    if (documentKind(doc.name) !== documentKind(name)) horizontalPositions.delete(id);
+    documents = documents.map((tab) => tab.id === id ? { ...tab, name } : tab);
+    modal = null;
+    notice = '';
+    flushSession();
+  }
+
   function editSource(id: string, text: string) {
     documents = documents.map((doc) => doc.id === id && doc.draft.text !== text
       ? { ...doc, draft: { ...doc.draft, text } }
@@ -441,6 +546,7 @@
       mode = 'preview';
       return;
     }
+    asCopy ||= snapshot.newFile === true;
     const picker = window as FilePickerWindow;
     if (asCopy && !isTauri() && !picker.showSaveFilePicker) {
       downloadName = snapshot.name;
@@ -466,7 +572,7 @@
         if (isTauri()) {
           const extension = name.split('.').pop()?.toLowerCase() ?? 'txt';
           const path = await save({ title: '名前をつけて保存', defaultPath: name,
-            filters: [{ name: 'Document', extensions: [extension] }] });
+            filters: snapshot.newFile ? undefined : [{ name: 'Document', extensions: [extension] }] });
           if (!path) return;
           const info = await describeNativeFile(path, true);
           name = info.name;
@@ -501,7 +607,7 @@
       const encoded = encodeDraft(snapshot.draft);
       await writeTarget(target, encoded);
       documents = documents.map((doc) => doc.id === snapshot.id
-        ? { ...doc, name, target, draft: markSaved(doc.draft, snapshot.draft, encoded) }
+        ? { ...doc, name, target, newFile: undefined, draft: markSaved(doc.draft, snapshot.draft, encoded) }
         : doc);
       notice = name + ' を保存しました。';
     } catch (error) {
@@ -529,7 +635,13 @@
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     modal = null;
-    notice = 'コピーのダウンロードを開始しました。元ファイルは変更していません。';
+    if (doc.newFile) {
+      documents = documents.map((tab) => tab.id === id ? { ...tab, name } : tab);
+      flushSession();
+      notice = name + ' のダウンロードを開始しました。';
+    } else {
+      notice = 'コピーのダウンロードを開始しました。元ファイルは変更していません。';
+    }
   }
 
   function showModal(dialog: HTMLDialogElement) {
@@ -899,6 +1011,23 @@
               </select>
             </label>
           </fieldset>
+          <fieldset class="syntax-settings">
+            <legend>シンタックスハイライト</legend>
+            <button type="button" class="open-button syntax-import" disabled={importingSyntax} onclick={importSyntax}>言語定義（JSON）をインポート</button>
+            <input bind:this={syntaxInput} type="file" accept=".json,application/json" hidden
+              onchange={(event) => importBrowserSyntax(event.currentTarget)} />
+            <small>標準: Shell / Python</small>
+            {#if syntaxDefinitions.length}
+              <ul>
+                {#each syntaxDefinitions as definition (definition.language)}
+                  <li><span>{[definition.language, ...definition.aliases].join(', ')}</span>
+                    <button type="button" aria-label={definition.language + ' の定義を削除'} onclick={() => removeSyntax(definition.language)}>×</button>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+            {#if syntaxNotice}<small role="status" class="syntax-notice">{syntaxNotice}</small>{/if}
+          </fieldset>
           <fieldset class="preview-settings">
             <legend>プレビューで編集を許可する形式</legend>
             {#each previewFormats as option}
@@ -910,7 +1039,10 @@
         </section>
       {/if}
     </div>
-    <button class="open-button" disabled={!sessionReady} onclick={chooseFiles}>ファイルを開く</button>
+    <div class="file-actions">
+      <button class="open-button" type="button" disabled={!sessionReady} onclick={createDocument}>新規作成</button>
+      <button class="open-button" type="button" disabled={!sessionReady} onclick={chooseFiles}>ファイルを開く</button>
+    </div>
     <input bind:this={fileInput} type="file" accept={acceptedExtensions.join(',')} multiple hidden onchange={(event) => openFiles(event.currentTarget.files)} />
     <nav class="file-list">
       {#each documents as doc (doc.id)}
@@ -931,7 +1063,17 @@
   <main class="workspace">
     <header class="toolbar">
       <button class="mobile-files" onclick={() => (sidebarOpen = !sidebarOpen)} aria-label={sidebarOpen ? 'ファイル一覧を閉じる' : 'ファイル一覧を開く'} aria-expanded={sidebarOpen}>☰</button>
-      <strong class="document-title">{active?.name ?? '文書を開いてください'}</strong>
+      <div class="document-title-group">
+        <strong class="document-title">{active?.name ?? '文書を開いてください'}</strong>
+        {#if active?.newFile}
+          <button type="button" class="rename-button" aria-label="ファイル名を変更" title="ファイル名を変更"
+            disabled={savingId === active.id} onclick={beginRename}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+              <path d="m4 16-1 5 5-1L20 8l-4-4zM14 6l4 4" />
+            </svg>
+          </button>
+        {/if}
+      </div>
       {#if active}
         <div class="save-control">
           <button class="save-toggle" type="button" aria-label="保存メニュー" title="保存メニュー"
@@ -1041,6 +1183,16 @@
         <button type="button" onclick={() => (modal = null)}>キャンセル</button>
         <button type="button" onclick={() => modal && removeDocument(modal.id)}>破棄して閉じる</button>
       </div>
+    {:else if modal.kind === 'rename'}
+      <h2 id="document-dialog-title">ファイル名を変更</h2>
+      <form onsubmit={(event) => { event.preventDefault(); if (modal) finishRename(modal.id); }}>
+        <label>ファイル名（拡張子を含む） <input type="text" required bind:value={renameValue} /></label>
+        {#if renameError}<p role="alert">{renameError}</p>{/if}
+        <div class="dialog-actions">
+          <button type="button" onclick={() => (modal = null)}>キャンセル</button>
+          <button type="submit">確定</button>
+        </div>
+      </form>
     {:else}
       <h2 id="document-dialog-title">名前をつけて保存</h2>
       <p>このブラウザーでは、元ファイルを変更せずコピーをダウンロードします。</p>

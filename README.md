@@ -55,7 +55,7 @@ LANのHTTPプレビューが白画面になる場合は、最新コードで `np
 
 LAN内の通常のHTTPアドレスではPWAのインストールやService Workerによるオフライン動作は確認できません。Chromeで「インストールできません」と表示されるのはこのためです。これらも試すには、端末が信頼する証明書を使ったHTTPS配信が必要です（`localhost` は開発用の例外ですが、別端末からMacのIPアドレスへ接続する場合は該当しません）。
 
-Android向けAPK (arm64-v8a、Android 7.0/API 24以降) は `dist/android/arm64/Yomu-android-arm64-private-test_v0.7.1.apk` です。`npm run build:android:arm64` はこのバージョン付きファイルと、従来名の `Yomu-android-arm64-private-test.apk` の両方を生成します。APKをUSB等で端末へ移し、ファイルアプリから開いてインストールしてください。Androidの設定で、そのファイルアプリに「不明なアプリのインストール」を許可する必要があります。APKとローカル署名鍵はGit管理・GitHub Release対象外です。GitHub Preview 2に添付した旧APKとは署名鍵が異なるため、旧APKを使っている場合は先にYomuをアンインストールしてから入れてください。
+Android向けAPK (arm64-v8a、Android 7.0/API 24以降) は `dist/android/arm64/Yomu-android-arm64-private-test_v0.8.0.apk` です。`npm run build:android:arm64` はこのバージョン付きファイルと、従来名の `Yomu-android-arm64-private-test.apk` の両方を生成します。APKをUSB等で端末へ移し、ファイルアプリから開いてインストールしてください。Androidの設定で、そのファイルアプリに「不明なアプリのインストール」を許可する必要があります。APKとローカル署名鍵はGit管理・GitHub Release対象外です。GitHub Preview 2に添付した旧APKとは署名鍵が異なるため、旧APKを使っている場合は先にYomuをアンインストールしてから入れてください。
 
 Android ではアプリ内の「ファイルを開く」から CSV / TSV を選べます。ファイルアプリから開けるかは、ファイルアプリが渡す MIME タイプや URI によって異なります。
 
@@ -83,5 +83,9 @@ Source / Preview を切り替えると、対応する行・段落付近に表示
 設定の「Markdownの見出し」で「現在の見出しを表示」をオンにすると、Markdown Preview 上部に現在の章や節が1行で表示されます。表示する深さは H1〜H6 から選択でき、初期値は H2 までです。オン／オフと深さは端末に保持されます。
 
 配色プリセットは設定のプルダウンから選べます。選んだ配色は端末に保持されます。
+
+左ペインの「新規作成」で空のMarkdown下書きを開きます。ファイル名横の鉛筆で拡張子を含む名前を確定すると、対応する表示形式が切り替わります。最初の保存では保存先を指定します。
+
+Markdown Preview はShell/Pythonのコードフェンスを色分けします。設定の「言語定義（JSON）をインポート」から追加言語を読み込めます。[定義書式とVerilog例](docs/syntax/README.md)。
 
 Web/PWA ではファイル picker と PWA manifest の File Handling 宣言を用います。Android Chrome 向けに manifest icon を追加しました。macOS Chrome ではインストール、オフライン起動、picker からの読込、コピーを手動確認しました。Android 向け HTTPS サイトは未公開のため、端末上のインストール・ファイル選択は未検証です。OS の Open With に PWA が候補表示されますが、macOS の関連付け起動からファイルがアプリに渡ることは未確認です。Tauri macOS はネイティブ picker とテキスト読込を確認しました。詳細は [互換性メモ](docs/platform-compatibility.md) と [課題](issues.md) を参照してください。

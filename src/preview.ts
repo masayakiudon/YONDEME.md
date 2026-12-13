@@ -1,6 +1,8 @@
 import MarkdownIt from 'markdown-it';
 import Token from 'markdown-it/lib/token.mjs';
 import taskLists from 'markdown-it-task-lists';
+import { codeHighlighter } from './code-highlight.ts';
+import type { SyntaxDefinition } from './syntax-definitions.ts';
 
 const parser = new MarkdownIt({ html: false, linkify: true, breaks: false }).use(taskLists, { enabled: false });
 
@@ -18,7 +20,7 @@ parser.renderer.rules.table_open = (tokens, index, options, _env, renderer) => {
 parser.renderer.rules.table_close = (tokens, index, options, _env, renderer) =>
   renderer.renderToken(tokens, index, options) + '</div>';
 
-export function renderMarkdown(text: string): string {
+export function renderMarkdown(text: string, definitions: SyntaxDefinition[] = []): string {
   const environment = {};
   const tokens = parser.parse(text, environment);
   for (const token of tokens) {
@@ -26,7 +28,7 @@ export function renderMarkdown(text: string): string {
       token.attrSet('data-source-line', String(token.map[0]));
     }
   }
-  return parser.renderer.render(tokens, parser.options, environment);
+  return parser.renderer.render(tokens, { ...parser.options, highlight: codeHighlighter(definitions) }, environment);
 }
 
 export function renderDelimitedTable(rows: string[][], editable = false, lines?: number[]): string {

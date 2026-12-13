@@ -206,3 +206,30 @@ body { margin: 0; min-width: 320px; min-height: 100vh; min-height: 100dvh; }
 
 .palette-select { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 13px; font-weight: 600; }
 .palette-select select { min-width: 0; max-width: 63%; font-weight: 400; }
+
+.file-actions { display: grid; gap: 6px; }
+.document-title-group { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.toolbar .rename-button { display: grid; flex: none; place-items: center; min-width: 36px; min-height: 36px; padding: 4px; }
+@media (max-width: 700px) {
+  .document-title-group { flex: 1; }
+}
+
+.syntax-settings { display: grid; gap: 6px; margin: 13px 0 0; padding: 0; border: 0; }
+.syntax-settings legend { margin-bottom: 6px; font-size: 13px; font-weight: 600; }
+.syntax-settings .syntax-import { font-size: 12px; }
+.syntax-settings small { color: var(--muted); overflow-wrap: anywhere; }
+.syntax-settings .syntax-notice { color: var(--accent-strong); }
+.syntax-settings ul { list-style: none; margin: 0; padding: 0; }
+.syntax-settings li { display: flex; gap: 6px; align-items: center; justify-content: space-between; font-size: 12px; }
+.syntax-settings li span { min-width: 0; overflow-wrap: anywhere; }
+.syntax-settings li button { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 5px 9px; }
+
+/* VS Code Light+ inspired syntax colours over Yomu's existing background. */
+.markdown-body pre .hljs-comment, .markdown-body pre .hljs-quote { color: #006800; }
+.markdown-body pre .hljs-keyword, .markdown-body pre .hljs-meta { color: #0000cf; }
+.markdown-body pre .hljs-string, .markdown-body pre .hljs-regexp { color: #a31515; }
+.markdown-body pre .hljs-number { color: #08724e; }
+.markdown-body pre .hljs-literal { color: #0000cf; }
+.markdown-body pre .hljs-title, .markdown-body pre .hljs-built_in { color: #795e26; }
+.markdown-body pre .hljs-type { color: #176b65; }
+.markdown-body pre .hljs-variable, .markdown-body pre .hljs-subst { color: #001e62; }

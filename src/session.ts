@@ -20,6 +20,7 @@ type TabSnapshot = {
   raw: string;
   unsaved?: string;
   target?: Target;
+  newFile?: true;
 };
 
 export type Session = {
@@ -29,9 +30,9 @@ export type Session = {
   edit: PreviewEdit | null;
 };
 
-export function snapshotTab(doc: { id: string; name: string; draft: Draft; target?: Target }): TabSnapshot {
+export function snapshotTab(doc: { id: string; name: string; draft: Draft; target?: Target; newFile?: true }): TabSnapshot {
   return { id: doc.id, name: doc.name, raw: doc.draft.rawOnDisk,
-    unsaved: isDirty(doc.draft) ? doc.draft.text : undefined, target: doc.target };
+    unsaved: isDirty(doc.draft) ? doc.draft.text : undefined, target: doc.target, newFile: doc.newFile };
 }
 
 export function restoreTab(tab: TabSnapshot) {
@@ -39,7 +40,7 @@ export function restoreTab(tab: TabSnapshot) {
   if (tab.unsaved !== undefined) draft.text = tab.unsaved;
   // Native write grants must be recovered from the OS, not from cached data.
   const target = tab.target?.kind === 'native' ? { ...tab.target, writable: false } : tab.target;
-  return { id: tab.id, name: tab.name, draft, target };
+  return { id: tab.id, name: tab.name, draft, target, newFile: tab.newFile === true ? true as const : undefined };
 }
 
 let connection: Promise<IDBDatabase> | undefined;

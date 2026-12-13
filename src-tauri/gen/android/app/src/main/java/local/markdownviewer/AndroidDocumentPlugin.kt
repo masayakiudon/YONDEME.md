@@ -22,16 +22,24 @@ class DisplayNameArgs {
   var remember: Boolean = false
 }
 
+@InvokeArg
+class OpenDocumentsArgs {
+  var syntaxOnly: Boolean = false
+}
+
 @TauriPlugin
 class AndroidDocumentPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun openDocuments(invoke: Invoke) {
     try {
+      val syntaxOnly = invoke.parseArgs(OpenDocumentsArgs::class.java).syntaxOnly
+      val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+        (if (syntaxOnly) 0 else Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
       val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
         .addCategory(Intent.CATEGORY_OPENABLE)
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        .addFlags(flags)
         .setType("*/*")
-        .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, !syntaxOnly)
       startActivityForResult(invoke, intent, "openDocumentsResult")
     } catch (error: Exception) {
       invoke.reject(error.message ?: "Unable to open the document picker")
@@ -53,6 +61,31 @@ class AndroidDocumentPlugin(private val activity: Activity) : Plugin(activity) {
     val response = JSObject()
     response.put("files", JSArray.from(paths.toTypedArray()))
     invoke.resolve(response)
+  }
+
+  @Command
+  fun readSyntax(invoke: Invoke) {
+    try {
+      val uri = Uri.parse(invoke.parseArgs(DisplayNameArgs::class.java).uri)
+      require(uri.scheme == "content") { "Only content URIs are supported" }
+      val limit = 64 * 1024
+      val buffer = ByteArray(limit + 1)
+      val size = activity.contentResolver.openInputStream(uri)?.use { input ->
+        var used = 0
+        while (used < buffer.size) {
+          val count = input.read(buffer, used, buffer.size - used)
+          if (count <= 0) break
+          used += count
+        }
+        used
+      } ?: throw IllegalArgumentException("定義ファイルを開けませんでした。")
+      require(size <= limit) { "定義ファイルは64 KB以下にしてください。" }
+      val response = JSObject()
+      response.put("bytes", JSArray.from(Array(size) { buffer[it].toInt() and 0xff }))
+      invoke.resolve(response)
+    } catch (error: Exception) {
+      invoke.reject(error.message ?: "定義ファイルを読み込めませんでした。")
+    }
   }
 
   @Command

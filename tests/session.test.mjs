@@ -14,3 +14,12 @@ test('checkpoint restores edits without treating them as a save or trusting cach
   assert.equal(restored.target.writable, false);
   assert.equal(isDirty(restored.draft), true);
 });
+
+test('a new empty draft and its confirmed name survive a session round trip without a file target', () => {
+  const restored = restoreTab(snapshotTab({ id: 'document-3', name: 'draft.tsv',
+    draft: createDraft(''), newFile: true }));
+  assert.equal(restored.name, 'draft.tsv');
+  assert.equal(restored.draft.text, '');
+  assert.equal(restored.newFile, true);
+  assert.equal(restored.target, undefined);
+});
