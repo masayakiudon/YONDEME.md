@@ -1,8 +1,14 @@
 # Yomu
 
-ローカル文書を軽快に読むためのクロスプラットフォーム Markdown ビューアです。現在は Phase 0 の技術検証用 PoC です。
+ローカル文書を軽快に読むためのクロスプラットフォーム Markdown ビューアです。Markdown、テキスト、JSON、CSV、TSV の表示、検索、原文の編集に対応しています。
 
 Tauri のアプリ識別子は既存インストールとの互換性を保つため `local.markdownviewer` を維持しています。画面・配布上の正式名称は Yomu です。
+
+## Web版（PWA）
+
+[ブラウザでYomuを開く](https://masayakiudon.github.io/yomu-web/)
+
+アプリの「ファイルを開く」から端末上の文書を選びます。文書はブラウザ内で処理し、配信サーバーにはアップロードしません。対応ブラウザではホーム画面への追加や、初回読み込み後のオフライン起動ができます。ただし、外部画像などのオンライン資産は別です。保存や相対ファイルの読み込みはブラウザの権限に依存します。
 
 ## 開発環境
 
@@ -12,7 +18,7 @@ Tauri のアプリ識別子は既存インストールとの互換性を保つ�
 ## 起動・ビルド
 
 ```sh
-npm install
+npm ci
 npm run dev
 npm run build
 npm run build:pwa
@@ -26,7 +32,7 @@ Tauri 開発版は `npm run tauri dev` で起動します。Android/iOS を含�
 
 - `npm run build`: 通常のWeb版を `dist/web/` に生成します。
 - `npm run build:pwa`: ドメイン直下に配信するPWAを `dist/pwa/root/` に生成します。
-- `npm run build:pages`: GitHub Pagesのproject path (`/Yomu-MarkdownViewer/`) 向けPWAを `dist/pwa/pages/` に生成します。
+- `npm run build:pages`: GitHub Pagesの公開用リポジトリのパス（既定は `/yomu-web/`、`YOMU_PAGES_REPOSITORY` で変更可）向けに `dist/pwa/pages/` を生成します。
 - `npm run build:android:arm64`: arm64 APKをビルドして `dist/android/arm64/` に署名済みAPKを生成します。ローカルテスト署名鍵が必要です。
 - macOS Apple Silicon 向けアプリは `dist/macos/apple-silicon/` に出力します。Windows、Intel Mac、iOS 向けは対応ビルド環境で生成後、それぞれ `dist/windows/`、`dist/macos/intel/`、`dist/ios/` にまとめます。
 
@@ -38,7 +44,7 @@ Tauri 開発版は `npm run tauri dev` で起動します。Android/iOS を含�
 
 Androidの「ファイルを開く」とPWAのファイル picker / ファイル関連付けでは、実際のファイル名を左ペインのタブに表示します。モバイルで左ペインを閉じるには、ペイン内の ×、画面外の暗い部分、または上部の一覧ボタンを使います。
 
-現在 `npm run build:pwa` と `npm run build:pages` はHTTPS配信後にAndroid Chromeで開き、メニューの「アプリをインストール」または「ホーム画面に追加」で利用できます。PWAをAndroidファイルアプリから `.md` に関連付ける機能は使えないため、アプリ内の「ファイルを開く」から選択してください。非公開のHTTPS配信先は未設定で、GitHub Pagesも公開していません。
+現在 `npm run build:pwa` と `npm run build:pages` はHTTPS配信後にAndroid Chromeで開き、メニューの「アプリをインストール」または「ホーム画面に追加」で利用できます。PWAをAndroidファイルアプリから `.md` に関連付ける機能は使えないため、アプリ内の「ファイルを開く」から選択してください。公開先はGitHub Pagesです。開発リポジトリとは別に、PWAの静的成果物だけを配布します。
 
 ### PWAをLAN内で確認する
 
@@ -92,4 +98,11 @@ Source / Preview を切り替えると、対応する行・段落付近に表示
 
 Markdown Preview はShell/Pythonのコードフェンスを色分けします。設定の「言語定義（JSON）をインポート」から追加言語を読み込めます。[定義書式とVerilog例](docs/syntax/README.md)。Verilog／SystemVerilogは[専用JSON](docs/syntax/verilog-systemverilog.yomu-syntax.json)を読み込むと、型・数値・マクロも色分けできます。
 
-Web/PWA ではファイル picker と PWA manifest の File Handling 宣言を用います。Android Chrome 向けに manifest icon を追加しました。macOS Chrome ではインストール、オフライン起動、picker からの読込、コピーを手動確認しました。Android 向け HTTPS サイトは未公開のため、端末上のインストール・ファイル選択は未検証です。OS の Open With に PWA が候補表示されますが、macOS の関連付け起動からファイルがアプリに渡ることは未確認です。Tauri macOS はネイティブ picker とテキスト読込を確認しました。詳細は [互換性メモ](docs/platform-compatibility.md) と [課題](issues.md) を参照してください。
+Web/PWA ではファイル picker と PWA manifest の File Handling 宣言を用います。Android Chrome 向けに manifest icon を追加しました。macOS Chrome ではインストール、オフライン起動、picker からの読込、コピーを手動確認しました。公開URL経由のAndroid実機インストール・ファイル選択は未検証です。OS の Open With に PWA が候補表示されますが、macOS の関連付け起動からファイルがアプリに渡ることは未確認です。Tauri macOS はネイティブ picker とテキスト読込を確認しました。詳細は [互換性メモ](docs/platform-compatibility.md) と [課題](issues.md) を参照してください。
+
+## PWAの公開手順
+
+1. `npm ci` と `npm test` を実行します。
+2. `npm run build:pages` の後に `node scripts/stage-pages.mjs` を実行します。
+3. `dist/pwa/publish/` の公開物を点検し、公開専用リポジトリの `main` のルートに反映します。開発リポジトリ、Git履歴、署名鍵、ネイティブの配布物はコピーしません。
+4. GitHub Pages で `main` の `/(root)` を公開元にします。HTTPSでチャンクとサービスワーカーを読み込めることを確認します。

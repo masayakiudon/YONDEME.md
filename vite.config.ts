@@ -3,7 +3,11 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(({ mode }) => {
-  const base = mode === 'pages' ? '/Yomu-MarkdownViewer/' : '/';
+  const pagesRepository = process.env.YOMU_PAGES_REPOSITORY ?? 'yomu-web';
+  if (mode === 'pages' && !/^[a-z0-9][a-z0-9-]{0,99}$/i.test(pagesRepository)) {
+    throw Error('YOMU_PAGES_REPOSITORY must be a single repository name');
+  }
+  const base = mode === 'pages' ? '/' + pagesRepository + '/' : '/';
   const isPwa = mode === 'pwa' || mode === 'pages';
   const outDir = mode === 'pwa'
     ? 'dist/pwa/root'
@@ -47,7 +51,7 @@ export default defineConfig(({ mode }) => {
         }
       })] : [])
     ],
-    build: { outDir },
+    build: { outDir, ...(mode === 'pages' ? { license: { fileName: 'THIRD-PARTY-LICENSES.md' } } : {}) },
     clearScreen: false,
     server: { port: 1420, strictPort: true }
   };
