@@ -96,7 +96,11 @@ Source / Preview を切り替えると、対応する行・段落付近に表示
 
 左ペインの「新規作成」で空のMarkdown下書きを開きます。ファイル名横の鉛筆で拡張子を含む名前を確定すると、対応する表示形式が切り替わります。最初の保存では保存先を指定します。
 
-Markdown Preview はShell/Pythonのコードフェンスを色分けします。設定の「言語定義（JSON）をインポート」から追加言語を読み込めます。[定義書式とVerilog例](docs/syntax/README.md)。Verilog／SystemVerilogは[専用JSON](docs/syntax/verilog-systemverilog.yomu-syntax.json)を読み込むと、型・数値・マクロも色分けできます。
+### 好きな言語のシンタックスハイライトを追加する
+
+MarkdownのコードブロックはShell・Pythonに標準対応しています。それ以外の言語や独自の記法も、**自作の言語定義JSON**を用意して、設定の「言語定義（JSON）をインポート」から追加できます。コードブロックで使う言語名・別名のほか、キーワード、型、コメントや文字列の区切りなどを定義できます。
+
+[JSONの書式と設定方法](docs/syntax/README.md)（サンプル：[SystemVerilog／Verilog](docs/syntax/verilog-systemverilog.yomu-syntax.json)）。
 
 Web/PWA ではファイル picker と PWA manifest の File Handling 宣言を用います。Android Chrome 向けに manifest icon を追加しました。macOS Chrome ではインストール、オフライン起動、picker からの読込、コピーを手動確認しました。公開URL経由のAndroid実機インストール・ファイル選択は未検証です。OS の Open With に PWA が候補表示されますが、macOS の関連付け起動からファイルがアプリに渡ることは未確認です。Tauri macOS はネイティブ picker とテキスト読込を確認しました。詳細は [互換性メモ](docs/platform-compatibility.md) と [課題](issues.md) を参照してください。
 

@@ -4,7 +4,7 @@
 
 Web版 `{{VERSION}}`
 
-Yomuは、端末にあるMarkdownやテキスト文書を軽快に読むためのビューアです。UTF-8のMarkdown・TXT・JSON・CSV・TSVに対応し、タブ、文書内検索、Sourceの編集が使えます。MarkdownのコードブロックはShell／Pythonなどを色分けできます。
+Yomuは、端末にあるMarkdownやテキスト文書を軽快に読むためのビューアです。UTF-8のMarkdown・TXT・JSON・CSV・TSVに対応し、タブ、文書内検索、Sourceの編集が使えます。MarkdownのコードブロックはShell・Pythonに標準対応し、ほかの言語の色分けも自分で追加できます。
 
 ## 使い方
 
@@ -16,8 +16,10 @@ Yomuは、端末にあるMarkdownやテキスト文書を軽快に読むため�
 
 文書本文を配信サーバーへアップロードする機能はありません。下書きと設定はブラウザ内に保存されます。外部リンクや外部画像にアクセスすると、その配信元への通信は発生します。
 
-## SystemVerilog／Verilog
+## 好きな言語のシンタックスハイライトを追加する
 
-[言語定義JSON](samples/verilog-systemverilog.yomu-syntax.json)をダウンロードし、設定の「言語定義（JSON）をインポート」から追加します。Markdownのコードフェンスは `sv`、`systemverilog`、`v`、`verilog` などが使えます。[元の文法のライセンス](samples/LICENSE-SystemVerilog.txt)
+設定の「言語定義（JSON）をインポート」から、自作のJSONでコードブロックの色分けを追加できます。言語名・別名、キーワード、型、コメントや文字列の区切りなどを指定し、Markdownのコードフェンスにその言語名を書いて使います。
 
-このリポジトリにはWeb版の配布用ファイルだけを置いています。[サードパーティライセンス](THIRD-PARTY-LICENSES.md)／[Workboxのライセンス](LICENSE-Workbox.txt)
+[JSONの書式と設定方法](https://github.com/masayakiudon/Yomu-MarkdownViewer/blob/main/docs/syntax/README.md)（サンプル：[SystemVerilog／Verilogの言語定義](samples/verilog-systemverilog.yomu-syntax.json)）
+
+このリポジトリにはWeb版の配布用ファイルだけを置いています。[サードパーティライセンス](THIRD-PARTY-LICENSES.md)／[Workboxのライセンス](LICENSE-Workbox.txt)／[サンプル定義のライセンス](samples/LICENSE-SystemVerilog.txt)
