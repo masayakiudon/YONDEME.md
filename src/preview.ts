@@ -3,6 +3,7 @@ import Token from 'markdown-it/lib/token.mjs';
 import taskLists from 'markdown-it-task-lists';
 import { codeHighlighter } from './code-highlight.ts';
 import type { SyntaxDefinition } from './syntax-definitions.ts';
+import { isRelativeImageReference } from './local-images.ts';
 
 const parser = new MarkdownIt({ html: false, linkify: true, breaks: false }).use(taskLists, { enabled: false });
 
@@ -19,6 +20,17 @@ parser.renderer.rules.table_open = (tokens, index, options, _env, renderer) => {
 };
 parser.renderer.rules.table_close = (tokens, index, options, _env, renderer) =>
   renderer.renderToken(tokens, index, options) + '</div>';
+
+const defaultImage = parser.renderer.rules.image!;
+parser.renderer.rules.image = (tokens, index, options, environment, renderer) => {
+  const token = tokens[index];
+  const source = token.attrGet('src');
+  if (source && isRelativeImageReference(source)) {
+    token.attrs?.splice(token.attrIndex('src'), 1);
+    token.attrSet('data-yomu-image', source);
+  }
+  return defaultImage(tokens, index, options, environment, renderer);
+};
 
 export function renderMarkdown(text: string, definitions: SyntaxDefinition[] = []): string {
   const environment = {};

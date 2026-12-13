@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Load supported Markdown images relative to the source document with bounded, read-only access. Bump to 0.9.5.
+
 - Decode linked local files when native Tauri IPC returns a byte array instead of an ArrayBuffer. Bump to 0.9.4.
 
 - Show link destinations on hover, open linked Markdown and JSON in separate tabs instead of navigating away, and add a persistent Source soft-wrap setting. Bump to 0.9.3.

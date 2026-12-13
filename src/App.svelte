@@ -6,6 +6,7 @@
   import { readFile, writeTextFile } from '@tauri-apps/plugin-fs';
   import DOMPurify from 'dompurify';
   import { classifyPreviewLink, headingForFragment, nativeLinkPath } from './document-links';
+  import { localImageParts, nativeImageBlob, imageFromFolder } from './local-images';
   import { parseDelimited, parseDelimitedWithLines, replaceDelimitedCell } from './delimited';
   import { renderMarkdown, renderDelimitedTable } from './preview';
   import { maxSyntaxBytes, parseSyntax, putSyntax, restoreSyntax, syntaxStorageKey, type SyntaxDefinition } from './syntax-definitions';
@@ -129,6 +130,8 @@
   let sidebarOpen = false;
   let notice = '';
   let hoveredLink = '';
+  let imageFolderRevision = 0;
+  let imagePermissionOwner = '';
   const linkOrigins = new Map<string, string>();
   const linkPositions = new Map<string, ReturnType<typeof readPreviewPosition>>();
   const browserLinkRoots = new Map<string, { root: FileSystemDirectoryHandle; parent: string[] }>();
@@ -177,6 +180,7 @@
     ? previewDocument(kind, active.draft.text, previewPermissions.table, syntaxDefinitions) : null;
   $: if (sessionReady) scheduleSession(documents, activeId, mode, previewEdit);
   $: rendered = preview?.html ? DOMPurify.sanitize(preview.html, { USE_PROFILES: { html: true } }) : '';
+  $: showImageFolder = needsImageFolder(rendered, active?.id, imageFolderRevision);
   $: if (searchOpen && !composingSearch) queueSearch(searchQuery, active?.id, active?.draft.text, visibleMode, rendered);
   $: if (typeof document !== 'undefined' && selectedPalette) {
     for (const [variable, value] of Object.entries(selectedPalette.variables)) {
@@ -1004,6 +1008,87 @@
     }
   }
 
+  function needsImageFolder(html: string, owner: string | undefined, _revision: number) {
+    return !!owner && !isTauri() && !!(window as FilePickerWindow).showDirectoryPicker &&
+      html.includes('data-yomu-image=') && !browserLinkRoots.has(owner);
+  }
+
+  async function chooseImageFolder() {
+    const origin = active;
+    const picker = window as FilePickerWindow;
+    if (!origin || !picker.showDirectoryPicker) return;
+    try {
+      const root = await picker.showDirectoryPicker({
+        mode: 'read', startIn: origin.target?.kind === 'browser' ? origin.target.handle : undefined
+      });
+      const source = await root.getFileHandle(origin.name);
+      if (origin.target?.kind === 'browser' && !await origin.target.handle.isSameEntry(source)) {
+        notice = 'Markdownが直接入っているフォルダを選んでください。'; return;
+      }
+      browserLinkRoots.set(origin.id, { root, parent: [] });
+      notice = '';
+      imageFolderRevision++;
+    } catch (error) {
+      if (!wasCancelled(error)) notice = 'Markdownが直接入っているフォルダを選んでください。';
+    }
+  }
+
+  function previewLocalImages(node: HTMLElement, initial: { owner: string; target?: Target; html: string; revision: number }) {
+    let previous: typeof initial | undefined;
+    let generation = 0;
+    const urls: string[] = [];
+    function clear() {
+      generation++;
+      for (const url of urls.splice(0)) URL.revokeObjectURL(url);
+    }
+    function update(input: typeof initial) {
+      if (previous && input.owner === previous.owner && input.target === previous.target &&
+        input.html === previous.html && input.revision === previous.revision) return;
+      previous = input;
+      imagePermissionOwner = '';
+      clear();
+      const run = generation;
+      const live = () => run === generation && node.isConnected;
+      void tick().then(async () => {
+        if (!live()) return;
+        const browser = browserLinkRoots.get(input.owner);
+        const native = isTauri() && input.target?.kind === 'native' ? input.target.path : undefined;
+        const images = Array.from(node.querySelectorAll<HTMLImageElement>('img[data-yomu-image]'));
+        if (images.length === 0) return;
+        const perPreview = new Map<string, string>();
+        let remainingBytes = 48 * 1024 * 1024;
+        for (const image of images.slice(0, 48)) {
+          if (!live()) return;
+          const reference = image.dataset.yomuImage ?? '';
+          const parts = localImageParts(reference);
+          if (!parts) { image.title ||= 'PNG、JPEG、GIF、WebPの相対画像に対応しています。'; continue; }
+          if (!native && !browser) { image.title ||= '画像を表示するには、Markdownが入っているフォルダへのアクセスが必要です。'; continue; }
+          if (perPreview.has(reference)) { image.src = perPreview.get(reference)!; continue; }
+          try {
+            const blob = native
+              ? nativeImageBlob(await invoke<{ mime: string; data: string }>('read_linked_image', { source: native, parts }))
+              : await imageFromFolder(browser!.root, browser!.parent, parts);
+            if (!live() || !node.contains(image)) return;
+            if (blob.size > remainingBytes) { image.title ||= 'このプレビューの画像サイズ上限に達しました。'; continue; }
+            remainingBytes -= blob.size;
+            const url = URL.createObjectURL(blob);
+            urls.push(url);
+            perPreview.set(reference, url);
+            image.src = url;
+            image.addEventListener('error', () => { image.title ||= '画像を表示できませんでした。'; }, { once: true });
+          } catch (error) {
+            if (!live()) return;
+            image.title ||= typeof error === 'string' ? error : '画像を読み込めませんでした。';
+            image.classList.add('local-image-unavailable');
+            if (typeof error === 'string' && /開き直し|選び直し/u.test(error)) imagePermissionOwner = input.owner;
+          }
+        }
+      });
+    }
+    update(initial);
+    return { update, destroy: clear };
+  }
+
   function previewActions(node: HTMLElement) {
     const from = (target: EventTarget | null) => target instanceof Element
       ? target.closest<HTMLElement>('[data-yomu-cell], [data-yomu-plain]') : null;
@@ -1318,6 +1403,7 @@
         <article bind:this={previewArticle} class:heading-trail-enabled={kind === 'markdown' && headingTrailEnabled}
           class:tables-fit={tableMode === 'fit'} class="document-view markdown-body"
           use:keepTableWidths={{ rendered, tableMode }} use:previewActions
+          use:previewLocalImages={{ owner: active.id, target: active.target, html: rendered, revision: imageFolderRevision }}
           use:trackHeadingTrail={{ enabled: kind === 'markdown' && headingTrailEnabled, depth: headingDepth, owner: active.id, rendered, report: reportHeading }}>
           {#if kind === 'plain'}
             {#if previewPermissions.plain}<button class="plain-edit-button" data-yomu-plain type="button">本文を編集</button>{/if}
@@ -1327,6 +1413,8 @@
           {:else if preview?.message}
             <p>{preview.message}</p>
           {:else}
+            {#if showImageFolder}<button class="choose-image-folder" type="button" onclick={chooseImageFolder}>相対画像のフォルダを選ぶ</button>
+            {:else if imagePermissionOwner === active.id}<button class="choose-image-folder" type="button" onclick={chooseFiles}>画像を表示するために元のMarkdownを開き直す</button>{/if}
             {@html rendered}
           {/if}
         </article>

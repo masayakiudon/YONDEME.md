@@ -256,3 +256,6 @@ body { margin: 0; min-width: 320px; min-height: 100vh; min-height: 100dvh; }
   border-radius: 0 5px 0 0;
   font-size: .78rem;
 }
+
+.markdown-body .choose-image-folder { margin: 0 0 .7rem; }
+.markdown-body .local-image-unavailable { color: var(--muted); }
