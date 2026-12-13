@@ -26,11 +26,13 @@ test('a new empty draft and its confirmed name survive a session round trip with
 });
 
 test('upgrade updates only the untouched original Welcome tab', () => {
-  const old = readFileSync(new URL('./fixtures/welcome-v1.0.0.md', import.meta.url), 'utf8');
-  const current = readFileSync(new URL('../src/welcome.md', import.meta.url), 'utf8');
+  const old = readFileSync(new URL('./fixtures/welcome-v1.0.0.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const current = readFileSync(new URL('../src/welcome.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const original = { id: 'document-1', name: 'Welcome.md', raw: old };
   const renewed = refreshWelcomeTab(original, current);
   assert.notStrictEqual(renewed, original);
+  const windowsOriginal = { ...original, raw: old.replace(/\n/g, '\r\n') };
+  assert.equal(restoreTab(refreshWelcomeTab(windowsOriginal, current)).draft.text, current);
   const restored = restoreTab(renewed);
   assert.equal(restored.draft.text, current);
   assert.equal(isDirty(restored.draft), false);

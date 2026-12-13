@@ -40,7 +40,7 @@ const legacyWelcomeMarkdown = `# Yomu\n\nローカル文書を軽快に読むた
 
 export function refreshWelcomeTab(tab: TabSnapshot, currentMarkdown: string): TabSnapshot {
   if (tab.id !== 'document-1' || tab.name !== 'Welcome.md' || tab.target ||
-      tab.newFile || tab.unsaved !== undefined || tab.raw !== legacyWelcomeMarkdown) return tab;
+      tab.newFile || tab.unsaved !== undefined || tab.raw.replace(/\r\n/g, '\n') !== legacyWelcomeMarkdown) return tab;
   return { ...tab, raw: currentMarkdown };
 }
 
