@@ -12,7 +12,7 @@
   import { hydratePreviewMath } from './preview-math';
   import { hydratePreviewDiagrams } from './preview-diagrams';
   import { classifyPreviewLink, headingForFragment, nativeLinkPath } from './document-links';
-  import { localImageParts, nativeImageBlob, imageFromFolder } from './local-images';
+  import { localImageParts, nativeImageBlob, imageFromFolder, verifyBrowserImageFolder } from './local-images';
   import { parseDelimited, parseDelimitedWithLines, replaceDelimitedCell } from './delimited';
   import { renderMarkdown, renderDelimitedTable } from './preview';
   import { maxSyntaxBytes, parseSyntax, putSyntax, restoreSyntax, syntaxStorageKey, type SyntaxDefinition } from './syntax-definitions';
@@ -137,6 +137,7 @@
   let hoveredLink = '';
   let imageFolderRevision = 0;
   let imagePermissionOwner = '';
+  let browserImageIssue = '';
   let androidImageFolderOwner = '';
   let androidImageFolderBusy = false;
   const linkOrigins = new Map<string, string>();
@@ -1028,15 +1029,21 @@
       const root = await picker.showDirectoryPicker({
         mode: 'read', startIn: origin.target?.kind === 'browser' ? origin.target.handle : undefined
       });
-      const source = await root.getFileHandle(origin.name);
-      if (origin.target?.kind === 'browser' && !await origin.target.handle.isSameEntry(source)) {
-        notice = 'Markdownが直接入っているフォルダを選んでください。'; return;
+      const matches = await verifyBrowserImageFolder(root, origin.name, origin.draft.rawOnDisk,
+        origin.target?.kind === 'browser' ? origin.target.handle : undefined);
+      if (!matches) {
+        if (activeId === origin.id) notice = '選んだフォルダのMarkdownは、開いている元の文書と内容が異なります。元のフォルダを選んでください。';
+        return;
       }
       browserLinkRoots.set(origin.id, { root, parent: [] });
-      notice = '';
+      if (activeId === origin.id) notice = '';
       imageFolderRevision++;
     } catch (error) {
-      if (!wasCancelled(error)) notice = 'Markdownが直接入っているフォルダを選んでください。';
+      if (!wasCancelled(error) && activeId === origin.id) {
+        notice = error instanceof DOMException && error.name === 'NotAllowedError'
+          ? 'ブラウザがフォルダの読み取りを許可しませんでした。'
+          : '選んだフォルダから元のMarkdownを確認できませんでした。Markdownが直接入っているフォルダを選んでください。';
+      }
     }
   }
 
@@ -1075,6 +1082,7 @@
       previous = input;
       imagePermissionOwner = '';
       androidImageFolderOwner = '';
+      browserImageIssue = '';
       clear();
       const run = generation;
       const live = () => run === generation && node.isConnected;
@@ -1122,11 +1130,21 @@
             urls.push(url);
             perPreview.set(reference, url);
             image.src = url;
-            image.addEventListener('error', () => { image.title ||= '画像を表示できませんでした。'; }, { once: true });
+            image.addEventListener('error', () => {
+              if (!live()) return;
+              image.title ||= '画像を表示できませんでした。';
+              if (browser) browserImageIssue ||= '画像を表示できませんでした：' + reference.slice(0, 160);
+            }, { once: true });
           } catch (error) {
             if (!live()) return;
             image.title ||= typeof error === 'string' ? error : '画像を読み込めませんでした。';
             image.classList.add('local-image-unavailable');
+            if (browser) {
+              const message = error instanceof DOMException && error.name === 'NotFoundError' ? 'フォルダ内に画像が見つかりません'
+                : error instanceof DOMException && error.name === 'NotAllowedError' ? '画像の読み取りが許可されていません'
+                : error instanceof Error && !(error instanceof DOMException) ? error.message : '画像を読み込めませんでした';
+              browserImageIssue ||= message + '：' + reference.slice(0, 160);
+            }
             if (typeof error === 'string' && /開き直し|選び直し/u.test(error)) imagePermissionOwner = input.owner;
           }
         }
@@ -1498,7 +1516,9 @@
           {:else if preview?.message}
             <p>{preview.message}</p>
           {:else}
-            {#if showImageFolder}<button class="choose-image-folder" type="button" onclick={chooseImageFolder}>相対画像のフォルダを選ぶ</button>
+            {#if showImageFolder || browserImageIssue}
+              {#if browserImageIssue}<p role="status" class="preview-notice">{browserImageIssue}</p>{/if}
+              <button class="choose-image-folder" type="button" onclick={chooseImageFolder}>{browserImageIssue ? '画像のフォルダを選び直す' : '相対画像のフォルダを選ぶ'}</button>
             {:else if androidImageFolderOwner === active.id}
               <div class="image-folder-request">
                 <p>相対画像を表示するには、<strong>{active.name}</strong> が入っているフォルダの読み取りを許可してください。本文だけなら許可は不要です。</p>

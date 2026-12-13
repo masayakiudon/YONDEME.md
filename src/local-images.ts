@@ -1,3 +1,5 @@
+import { readUtf8 } from './web-files.ts';
+
 const rasterExtension = /\.(?:png|jpe?g|gif|webp)$/i;
 const allowedMime = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 export const maxLocalImageBytes = 16 * 1024 * 1024;
@@ -24,6 +26,22 @@ export function nativeImageBlob(result: { mime: string; data: string }) {
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
   return new Blob([bytes], { type: result.mime });
+}
+
+// Local file and directory pickers may represent the same unchanged Markdown
+// with different handles. Only compare the requested Markdown in the folder
+// the reader explicitly chose. Never replace the document's existing save target.
+export async function verifyBrowserImageFolder(
+  root: FileSystemDirectoryHandle,
+  name: string,
+  original: string,
+  openedHandle?: FileSystemFileHandle
+) {
+  const source = await root.getFileHandle(name);
+  if (openedHandle && await openedHandle.isSameEntry(source).catch(() => false)) return true;
+  const file = await source.getFile();
+  if (file.size > 8 * 1024 * 1024) return false;
+  return await readUtf8(file) === original;
 }
 
 export async function imageFromFolder(root: FileSystemDirectoryHandle, parent: string[], parts: string[]) {
