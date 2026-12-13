@@ -25,3 +25,37 @@
 .markdown-body .footnotes { font-size: 0.93em; }
 .markdown-body .footnote-backref { display: inline-block; padding-inline: 0.3em; }
 .markdown-body .footnote-item:focus { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+
+.footnote-preview-chip {
+  position: fixed;
+  z-index: 20;
+  width: max-content;
+  max-width: min(25rem, calc(100vw - 16px));
+  max-height: min(18rem, calc(100dvh - 16px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 10px 13px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: 0 4px 18px #0002;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.footnote-preview-body :is(p, ul, ol, blockquote, pre) { margin: 0 0 .4em; }
+.footnote-preview-body > :last-child { margin-bottom: 0; }
+.footnote-preview-body pre { white-space: pre-wrap; }
+.footnote-preview-jump {
+  display: block;
+  margin-top: 6px;
+  min-height: 32px;
+  padding: 3px 6px;
+  border: none;
+  background: transparent;
+  color: var(--accent-strong);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

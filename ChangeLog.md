@@ -2,6 +2,8 @@
 
 ## 1.0.0
 
+- Preview footnotes in place on mouse hover, keyboard focus, or touch, with tap-away dismissal.
+
 - Show the running build version unobtrusively at the bottom of the sidebar.
 
 - Render footnotes, GitHub-style alerts, LaTeX math, Mermaid flowcharts and sequence diagrams, WaveDrom timing diagrams, and static inline Vega-Lite charts in local Markdown Preview.

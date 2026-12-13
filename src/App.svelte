@@ -7,6 +7,7 @@
   import { readFile, writeTextFile } from '@tauri-apps/plugin-fs';
   import DOMPurify from 'dompurify';
   import { jumpToFootnote } from './markdown-markup';
+  import { attachFootnotePreviews } from './footnote-preview';
   import { hydratePreviewMath } from './preview-math';
   import { hydratePreviewDiagrams } from './preview-diagrams';
   import { classifyPreviewLink, headingForFragment, nativeLinkPath } from './document-links';
@@ -1124,6 +1125,7 @@
   }
 
   function previewActions(node: HTMLElement) {
+    const footnotes = attachFootnotePreviews(node);
     const from = (target: EventTarget | null) => target instanceof Element
       ? target.closest<HTMLElement>('[data-yomu-cell], [data-yomu-plain]') : null;
     const anchor = (target: EventTarget | null) => target instanceof Element
@@ -1132,7 +1134,7 @@
       const link = anchor(event.target);
       if (link) {
         event.preventDefault();
-        if (jumpToFootnote(node, link)) { hoveredLink = ''; return; }
+        if (footnotes.handleClick(event, link) || jumpToFootnote(node, link)) { hoveredLink = ''; return; }
         const href = link.getAttribute('href');
         if (href) void openPreviewLink(href);
         return;
@@ -1151,7 +1153,10 @@
       if (event.button === 1 && anchor(event.target)) click(event);
     };
     const show = (event: PointerEvent) => {
-      if (event.pointerType !== 'touch') hoveredLink = anchor(event.target)?.getAttribute('href') ?? '';
+      if (event.pointerType !== 'touch') {
+        const link = anchor(event.target);
+        hoveredLink = link && !link.closest('.footnote-ref, .footnote-backref') ? link.getAttribute('href') ?? '' : '';
+      }
     };
     const hide = (event: PointerEvent) => {
       if (anchor(event.target) !== anchor(event.relatedTarget)) hoveredLink = '';
@@ -1163,7 +1168,8 @@
     node.addEventListener('pointerout', hide);
     node.addEventListener('pointerleave', leave);
     node.addEventListener('keydown', keydown);
-    return { destroy() {
+    return { update: footnotes.close, destroy() {
+      footnotes.destroy();
       leave();
       node.removeEventListener('click', click);
       node.removeEventListener('auxclick', auxclick);
@@ -1438,7 +1444,7 @@
         {/if}
         <article bind:this={previewArticle} class:heading-trail-enabled={kind === 'markdown' && headingTrailEnabled}
           class:tables-fit={tableMode === 'fit'} class="document-view markdown-body"
-          use:keepTableWidths={{ rendered, tableMode }} use:previewActions
+          use:keepTableWidths={{ rendered, tableMode }} use:previewActions={rendered}
           use:previewExtensions={{ owner: active.id, rendered, markdown: kind === 'markdown' }}
           use:previewLocalImages={{ owner: active.id, target: active.target, html: rendered, revision: imageFolderRevision }}
           use:trackHeadingTrail={{ enabled: kind === 'markdown' && headingTrailEnabled, depth: headingDepth, owner: active.id, rendered, report: reportHeading }}>
