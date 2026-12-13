@@ -6,6 +6,10 @@ import { builtInSyntax, literalSyntax, type SyntaxDefinition } from './syntax-de
 hljs.registerLanguage('bash', bash);
 hljs.registerLanguage('python', python);
 
+// Retag only complete keyword tokens emitted by the Python grammar. Keep its
+// existing handling of f-strings, comments, names, and context-sensitive syntax.
+const pythonControlToken = /<span class="hljs-keyword">(await|break|case|continue|elif|else|except|finally|for|if|match|pass|raise|return|try|while|with|yield)<\/span>/g;
+
 const maxBlockLength = 32_000;
 const maxDocumentLength = 128_000;
 
@@ -23,7 +27,11 @@ export function codeHighlighter(definitions: SyntaxDefinition[] = []) {
     if ((!native && !custom) || code.length > maxBlockLength || code.length > remaining) return '';
     remaining -= code.length;
     try {
-      return native ? hljs.highlight(code, { language: native, ignoreIllegals: true }).value : custom!(code);
+      if (!native) return custom!(code);
+      const html = hljs.highlight(code, { language: native, ignoreIllegals: true }).value;
+      return native === 'python'
+        ? html.replace(pythonControlToken, '<span class="hljs-control">$1</span>')
+        : html;
     } catch {
       return ''; // Let Markdown-it render escaped, uncoloured text.
     }

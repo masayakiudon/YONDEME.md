@@ -27,4 +27,4 @@ The Verilog vocabulary was adapted from the [SystemVerilog Language Support exte
 
 No executable rules, user-defined regexes, theme files or editor plugins. Importing an existing language replaces its definition, but cannot claim another language’s label or override built-ins. The limit is 64 KB per file and 16 imported languages.
 
-Built-ins are Shell (`shell`, `bash`, `sh`, `zsh`; Bash-family highlighting, not C shell) and Python (`python`, `py`, `python3`). Unlabelled, unknown and very long blocks stay plain. Tokens affect preview styling only; the original text stays unchanged.
+Built-ins are Shell (`shell`, `bash`, `sh`, `zsh`; Bash-family highlighting, not C shell) and Python (`python`, `py`, `python3`; control keywords use the same purple style as schema 2 definitions). Unlabelled, unknown and very long blocks stay plain. Tokens affect preview styling only; the original text stays unchanged.

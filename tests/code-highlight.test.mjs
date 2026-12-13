@@ -124,3 +124,25 @@ test('optional syntax rules are validated and never accept user regex', async ()
   assert.throws(() => validateSyntax({...data, identifierPrefixes:['//'],lineComments:['//']}), /重複/);
   assert.throws(() => validateSyntax({...data, schemaVersion:1, types:['int']}), /未対応/);
 });
+
+test('Python uses the shared control scope without reclassifying declarations, strings, or identifiers', () => {
+  const code = [
+    'class Demo:',
+    '    def run(self, values):',
+    '        # if return while',
+    '        while values:',
+    '            return [f"{value}" for value in values if value else "return"]',
+    '        yield from values',
+    '        return_value = "for"',
+  ].join('\n');
+  for (const label of ['python', 'py', 'python3']) {
+    const result = renderMarkdown('~~~'+label+'\n'+code+'\n~~~');
+    for (const word of ['while','return','for','if','else','yield']) assert.ok(result.includes('hljs-control">'+word+'</span>'),word);
+    for (const word of ['class','def','in','from']) assert.ok(result.includes('hljs-keyword">'+word+'</span>'),word);
+    assert.match(result, /hljs-comment"># if return while<\/span>/);
+    assert.match(result, /hljs-string">&quot;return&quot;<\/span>/);
+    assert.match(result, /hljs-subst">\{value\}<\/span>/);
+    assert.match(result, /return_value = /);
+  }
+  assert.match(renderMarkdown('~~~bash\nif true; then echo done; fi\n~~~'),/hljs-keyword">if<\/span>/);
+});

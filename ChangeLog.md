@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reuse the purple control-keyword styling for built-in Python highlighting while keeping its grammar and other token styles. Bump to 0.9.2.
+
 - Separate Verilog/SystemVerilog procedural and control words from declaration keywords in Preview. Bump to 0.9.1.
 
 - Add optional schema 2 syntax definitions for separate type, number, system task and macro highlighting. Supply a Verilog/SystemVerilog definition and retain schema 1 compatibility. Bump to 0.9.0.
