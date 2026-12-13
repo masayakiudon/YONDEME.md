@@ -46,10 +46,13 @@ export function renderMarkdown(text: string, definitions: SyntaxDefinition[] = [
     if (token.type === 'footnote_block_open') break;
     if (token.map && !token.hidden && token.tag && token.nesting !== -1 && !['inline', 'table_open', 'thead_open', 'tbody_open'].includes(token.type)) {
       token.attrSet('data-source-line', String(token.map[0]));
+      token.attrSet('data-source-end', String(token.map[1]));
     }
   }
   return parser.renderer.render(tokens, { ...parser.options, highlight: codeHighlighter(definitions) }, environment);
 }
+
+const cellLineSpan = (row: string[]) => 1 + row.reduce((sum, cell) => sum + (cell.match(/\r\n?|\n/g)?.length ?? 0), 0);
 
 export function renderDelimitedTable(rows: string[][], editable = false, lines?: number[]): string {
   const tokens: Token[] = [];
@@ -65,7 +68,10 @@ export function renderDelimitedTable(rows: string[][], editable = false, lines?:
   element('tbody', 1);
   for (const [index, row] of rows.entries()) {
     const rowToken = element('tr', 1);
-    if (lines) rowToken.attrSet('data-source-line', String(lines[index]));
+    if (lines) {
+      rowToken.attrSet('data-source-line', String(lines[index]));
+      rowToken.attrSet('data-source-end', String(lines[index + 1] ?? (lines[index] + cellLineSpan(row))));
+    }
     // Fixed layout takes its columns from the first row. Pad only that row.
     const rowColumns = index === 0 ? columns : row.length;
     for (let column = 0; column < rowColumns; column++) {

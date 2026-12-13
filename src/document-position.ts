@@ -59,7 +59,7 @@ function maxScroll(node: HTMLElement) {
   return Math.max(0, node.scrollHeight - node.clientHeight);
 }
 
-type Layout = { count: number; line: (i: number) => number; y: (i: number) => number };
+type Layout = { count: number; line: (i: number) => number; y: (i: number) => number; endY: () => number; endLine: number };
 
 function previewLayout(node: HTMLElement): Layout {
   const inset = Number.parseFloat(getComputedStyle(node).paddingTop) || 0;
@@ -71,6 +71,8 @@ function previewLayout(node: HTMLElement): Layout {
     return {
       count: starts.length,
       line: (i) => i,
+      endLine: starts.length,
+      endY: () => node.scrollHeight,
       y(i) {
         range.setStart(plain, starts[i]);
         range.collapse(true);
@@ -80,13 +82,17 @@ function previewLayout(node: HTMLElement): Layout {
   }
 
   // Top-level blocks and table rows provide anchors even when Source and Preview
-  // differ greatly in height. Keep only the innermost anchor at a shared line.
+  // differ greatly in height. At a shared line the last matching anchor wins.
   const elements = Array.from(node.querySelectorAll<HTMLElement>('[data-source-line]'));
   // A Markdown table's token is nested in an unannotated scrolling wrapper.
   const ordered = elements.filter((element) => !element.matches('thead, tbody'));
+  const last = ordered.at(-1);
+  const lastLine = Number(last?.dataset.sourceLine ?? 0);
   return {
     count: ordered.length,
     line: (i) => Number(ordered[i].dataset.sourceLine),
+    endLine: Number(last?.dataset.sourceEnd ?? lastLine + 1),
+    endY: () => last ? last.getBoundingClientRect().bottom - top : node.scrollHeight,
     y: (i) => ordered[i].getBoundingClientRect().top - top,
   };
 }
@@ -113,9 +119,9 @@ export function readDocumentPosition(node: HTMLElement): Anchor {
   const index = previousIndex(layout.count, (i) => layout.y(i) <= node.scrollTop + 1);
   if (index < 0) return { line: layout.count ? layout.line(0) : -1, fraction: 0, ratio };
   const start = layout.y(index);
-  const end = index + 1 < layout.count ? layout.y(index + 1) : node.scrollHeight;
+  const end = index + 1 < layout.count ? layout.y(index + 1) : layout.endY();
   const progress = end > start ? Math.max(0, Math.min(0.99, (node.scrollTop - start) / (end - start))) : 0;
-  const span = index + 1 < layout.count ? Math.max(1, layout.line(index + 1) - layout.line(index)) : 1;
+  const span = Math.max(1, (index + 1 < layout.count ? layout.line(index + 1) : layout.endLine) - layout.line(index));
   const line = layout.line(index) + progress * span;
   return { line: Math.floor(line), fraction: line % 1, ratio };
 }
@@ -142,8 +148,8 @@ export function restoreDocumentPosition(node: HTMLElement, anchor: Anchor) {
   if (!layout.count) { node.scrollTop = maxScroll(node) * anchor.ratio; return; }
   const index = Math.max(0, previousIndex(layout.count, (i) => layout.line(i) <= anchor.line));
   const start = layout.y(index);
-  const end = index + 1 < layout.count ? layout.y(index + 1) : node.scrollHeight;
-  const span = index + 1 < layout.count ? Math.max(1, layout.line(index + 1) - layout.line(index)) : 1;
+  const end = index + 1 < layout.count ? layout.y(index + 1) : layout.endY();
+  const span = Math.max(1, (index + 1 < layout.count ? layout.line(index + 1) : layout.endLine) - layout.line(index));
   const progress = Math.max(0, Math.min(0.99, (anchor.line + anchor.fraction - layout.line(index)) / span));
   node.scrollTop = start + Math.max(0, end - start) * progress;
 }

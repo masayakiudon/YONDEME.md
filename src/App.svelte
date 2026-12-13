@@ -17,6 +17,7 @@
   import { renderMarkdown, renderDelimitedTable } from './preview';
   import { maxSyntaxBytes, parseSyntax, putSyntax, restoreSyntax, syntaxStorageKey, type SyntaxDefinition } from './syntax-definitions';
   import { readDocumentPosition, restoreDocumentPosition } from './document-position';
+  import { syncSplitScroll } from './split-scroll';
   import { clearSearchHighlights, findPreview, findText, highlightMatches, showPreviewMatch, showSourceMatch, type PreviewMatch, type TextMatch } from './document-search';
   import { trackHeadingTrail, type HeadingTrail } from './heading-trail';
   import { scrollFileName } from './file-name-scroll';
@@ -709,18 +710,11 @@
     catch { /* Keep the choice for this session. */ }
   }
 
-  async function setCompareViews(enabled: boolean) {
-    const owner = active?.id;
-    const view = currentView();
-    const anchor = view && readDocumentPosition(view);
+  function setCompareViews(enabled: boolean) {
     compareViews = enabled;
     settingsOpen = false;
     try { localStorage.setItem('yomu-compare-views', String(enabled)); }
     catch { /* Keep the choice for this session. */ }
-    await tick();
-    if (!owner || active?.id !== owner || compareViews !== enabled || !comparing || !anchor) return;
-    const other = visibleMode === 'source' ? previewArticle : sourceArticle;
-    if (other) restoreDocumentPosition(other, anchor);
   }
 
   function currentView() {
@@ -1535,7 +1529,8 @@
     {#if storageFailed}<p class="notice" role="status">下書きを端末に保持できません。アプリを閉じる前に必要な内容を保存してください。</p>{/if}
     {#if notice}<p class="notice" role="status">{notice}</p>{/if}
     {#if active}
-      <div class="document-panes" class:comparing>
+      <div class="document-panes" class:comparing
+        use:syncSplitScroll={{ enabled: comparing, owner: active.id, source: sourceArticle, preview: previewArticle, leading: visibleMode }}>
       {#if showSource}
         <div class="source-pane">
         {#if comparing}<div class="pane-label" aria-hidden="true">Source</div>{/if}

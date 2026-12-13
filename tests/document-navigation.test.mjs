@@ -23,13 +23,20 @@ test('delimited row anchors account for physical newlines inside quoted cells', 
   const { rows, lines } = parseDelimitedWithLines('\uFEFF"a\r\nb",c\r\nend,row\n\n', ',');
   assert.deepEqual(rows, [['a\r\nb', 'c'], ['end', 'row'], ['']]);
   assert.deepEqual(lines, [0, 2, 3]);
-  assert.match(renderDelimitedTable(rows, false, lines), /<tr data-source-line="2">/);
+  assert.match(renderDelimitedTable(rows, false, lines), /<tr data-source-line="2" data-source-end="3">/);
 });
 
 test('Markdown emits source anchors for headings, paragraphs, and individual table rows', () => {
   const html = renderMarkdown('# Start\n\nparagraph\n\n| a | b |\n|---|---|\n| c | d |\n| e | f |');
-  assert.match(html, /<h1 data-source-line="0">/);
-  assert.match(html, /<p data-source-line="2">/);
-  assert.match(html, /<tr data-source-line="6">/);
-  assert.match(html, /<tr data-source-line="7">/);
+  assert.match(html, /<h1 data-source-line="0" data-source-end="1">/);
+  assert.match(html, /<p data-source-line="2" data-source-end="3">/);
+  assert.match(html, /<tr data-source-line="6" data-source-end="7">/);
+  assert.match(html, /<tr data-source-line="7" data-source-end="8">/);
+});
+
+test('the final block and the final multiline CSV record retain their source span', () => {
+  const markdown = renderMarkdown(['# Start', '', '```sh', 'echo first', 'echo second', '```'].join('\n'));
+  assert.match(markdown, /data-source-line="2" data-source-end="6"/);
+  const { rows, lines } = parseDelimitedWithLines('a,b\n"one\ntwo","three\nfour"', ',');
+  assert.match(renderDelimitedTable(rows, false, lines), /data-source-line="1" data-source-end="4"/);
 });

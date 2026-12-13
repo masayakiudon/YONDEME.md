@@ -9,8 +9,8 @@ test('only recognized figure fences replace highlighting and their source remain
     '```python', 'for x in items:', '    print(x)', '```',
   ].join('\n');
   const html = renderMarkdown(input);
-  assert.match(html, /<figure [^>]*data-yomu-diagram="wavedrom" data-source-line="2">/);
-  assert.match(html, /<figure [^>]*data-yomu-diagram="vega-lite" data-source-line="6">/);
+  assert.match(html, /<figure [^>]*data-yomu-diagram="wavedrom" data-source-line="2" data-source-end="5">/);
+  assert.match(html, /<figure [^>]*data-yomu-diagram="vega-lite" data-source-line="6" data-source-end="9">/);
   assert.match(html, /&lt;unsafe&gt;/);
   assert.doesNotMatch(html, /<unsafe>|data-yomu-diagram="mermaid"/);
   assert.match(html, /<span class="hljs-control">for<\/span>/);

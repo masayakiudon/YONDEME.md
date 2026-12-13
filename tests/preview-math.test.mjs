@@ -16,8 +16,8 @@ test('Markdown preview recognizes inline, single-line display and fenced display
   ].join('\n');
   const html = renderMarkdown(text);
   assert.match(html, /<span class="yomu-math-inline" data-yomu-math>e\^\{i\\pi\}\+1=0<\/span>/);
-  assert.match(html, /<div class="yomu-math-block" data-yomu-math data-source-line="2">x\+y=z<\/div>/);
-  assert.match(html, /<div class="yomu-math-block" data-yomu-math data-source-line="4">\\begin\{aligned\}\na &amp;= b\n\\end\{aligned\}<\/div>/);
+  assert.match(html, /<div class="yomu-math-block" data-yomu-math data-source-line="2" data-source-end="3">x\+y=z<\/div>/);
+  assert.match(html, /<div class="yomu-math-block" data-yomu-math data-source-line="4" data-source-end="9">\\begin\{aligned\}\na &amp;= b\n\\end\{aligned\}<\/div>/);
 });
 
 test('currency, escaped dollar signs, code, and unclosed delimiters remain literal', () => {
@@ -42,7 +42,7 @@ test('currency, escaped dollar signs, code, and unclosed delimiters remain liter
 
 test('math source is escaped and nested block keeps original line', () => {
   const html = renderMarkdown('> $$\n> a<b & "literal"\n> $$');
-  assert.match(html, /<blockquote[^>]*>\s*<div class="yomu-math-block" data-yomu-math data-source-line="0">a&lt;b &amp; &quot;literal&quot;<\/div>/);
+  assert.match(html, /<blockquote[^>]*>\s*<div class="yomu-math-block" data-yomu-math data-source-line="0" data-source-end="3">a&lt;b &amp; &quot;literal&quot;<\/div>/);
   assert.doesNotMatch(renderMarkdown('$' + 'x'.repeat(1025) + '$'), /data-yomu-math/);
   assert.doesNotMatch(renderMarkdown('$$' + 'x'.repeat(4097) + '$$'), /data-yomu-math/);
 });
