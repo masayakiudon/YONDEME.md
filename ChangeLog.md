@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Replace the palette preset list with a compact dropdown and keep the settings panel open when changing colours. Bump to 0.7.1.
+
 - Add an optional current-section heading trail to Markdown Preview, with a persistent maximum heading level from H1 through H6. Bump to 0.7.0.
 
 - Preserve the reading position when switching Source and Preview, and add in-document search with previous/next matches. Bump to 0.6.0.

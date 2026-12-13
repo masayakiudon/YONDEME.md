@@ -54,7 +54,6 @@
   type Palette = {
     id: string;
     name: string;
-    swatches: string[];
     variables: Record<string, string>;
   };
 
@@ -63,7 +62,6 @@
     {
       id: 'red',
       name: '赤系（デフォルト）',
-      swatches: ['#82393f', '#a94b52', '#ca777c', '#e3b6b7', '#f4e8e5', '#fbf7f6'],
       variables: {
         '--page': '#faf8f7', '--surface': '#ffffff', '--sidebar': '#f5f2f0', '--text': '#262322',
         '--line': '#e5dedb', '--heading-rule': '#d8cdcc', '--muted': '#756d69',
@@ -73,7 +71,6 @@
     {
       id: 'blue',
       name: '青系',
-      swatches: ['#315985', '#4778b5', '#789dcb', '#afc5e0', '#e5edf7', '#f6f9fc'],
       variables: {
         '--page': '#f8fafc', '--surface': '#ffffff', '--sidebar': '#f1f5f9', '--text': '#222831',
         '--line': '#dce3eb', '--heading-rule': '#ccd7e4', '--muted': '#687587',
@@ -83,7 +80,6 @@
     {
       id: 'green',
       name: '緑系',
-      swatches: ['#37664d', '#4d8b66', '#79aa8b', '#b1cdbb', '#e5f0e8', '#f7fbf8'],
       variables: {
         '--page': '#f8fbf8', '--surface': '#ffffff', '--sidebar': '#f0f5f1', '--text': '#252a26',
         '--line': '#dce5de', '--heading-rule': '#cddbd1', '--muted': '#6d786f',
@@ -93,7 +89,6 @@
     {
       id: 'neutral',
       name: '無彩色',
-      swatches: ['#4f565b', '#717a80', '#969da1', '#bfc4c7', '#e9ebec', '#f8f9f9'],
       variables: {
         '--page': '#fafafa', '--surface': '#ffffff', '--sidebar': '#f3f4f4', '--text': '#292b2d',
         '--line': '#e1e3e4', '--heading-rule': '#d4d7d9', '--muted': '#74797c',
@@ -103,7 +98,6 @@
     {
       id: 'amber',
       name: '橙系',
-      swatches: ['#8c4c1b', '#bd6a2b', '#d99155', '#e9bb95', '#f5e9dc', '#fcf8f3'],
       variables: {
         '--page': '#fcfaf7', '--surface': '#ffffff', '--sidebar': '#f7f2eb', '--text': '#2b2825',
         '--line': '#e8dfd5', '--heading-rule': '#dfd0bf', '--muted': '#7d7165',
@@ -695,7 +689,6 @@
 
   function selectPalette(id: string) {
     selectedPaletteId = id;
-    settingsOpen = false;
     try {
       localStorage.setItem('yomu-color-palette', id);
     } catch {
@@ -883,25 +876,13 @@
             <div><strong>設定</strong><small>配色と文書の表示</small></div>
             <button class="palette-close" aria-label="閉じる" onclick={() => (settingsOpen = false)}>×</button>
           </div>
-          <h2 class="settings-section-title">配色プリセット</h2>
-          <div class="palette-options">
-            {#each palettes as palette (palette.id)}
-              <button
-                class="palette-choice"
-                class:selected={selectedPaletteId === palette.id}
-                aria-pressed={selectedPaletteId === palette.id}
-                onclick={() => selectPalette(palette.id)}
-              >
-                <span class="palette-name">{palette.name}</span>
-                <span class="palette-swatches" aria-hidden="true">
-                  {#each palette.swatches as swatch}
-                    <span class="palette-swatch" style:background-color={swatch}></span>
-                  {/each}
-                </span>
-                {#if selectedPaletteId === palette.id}<span class="palette-check" aria-hidden="true">✓</span>{/if}
-              </button>
-            {/each}
-          </div>
+          <label class="palette-select">配色プリセット
+            <select value={selectedPaletteId} onchange={(event) => selectPalette(event.currentTarget.value)}>
+              {#each palettes as palette (palette.id)}
+                <option value={palette.id}>{palette.name}</option>
+              {/each}
+            </select>
+          </label>
           <h2 class="settings-section-title table-settings-title">表の表示</h2>
           <div class="table-mode-options" role="group" aria-label="表の表示方法">
             <button class:selected={tableMode === 'fit'} aria-pressed={tableMode === 'fit'} onclick={() => selectTableMode('fit')}>画面幅に収める</button>
