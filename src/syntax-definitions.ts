@@ -1,8 +1,12 @@
 export type SyntaxDefinition = {
-  schemaVersion: 1;
+  schemaVersion: 1 | 2;
   language: string;
   aliases: string[];
   keywords: string[];
+  types?: string[];
+  builtIns?: string[];
+  numberStyle?: 'verilog';
+  identifierPrefixes?: string[];
   lineComments: string[];
   blockComments: { start: string; end: string }[];
   strings: { quote: string; escape?: string }[];
@@ -45,8 +49,10 @@ const marker = /^[^\s\u0000-\u001f\u007f]+$/u;
 
 export function validateSyntax(value: unknown): SyntaxDefinition {
   const data = record(value);
-  if (data.schemaVersion !== 1) throw Error('対応する書式は schemaVersion: 1 です。');
-  allowedKeys(data, ['schemaVersion', 'language', 'aliases', 'keywords', 'lineComments', 'blockComments', 'strings']);
+  const version = data.schemaVersion;
+  if (version !== 1 && version !== 2) throw Error('対応する書式は schemaVersion: 1 または 2 です。');
+  const keys = ['schemaVersion', 'language', 'aliases', 'keywords', 'lineComments', 'blockComments', 'strings'];
+  allowedKeys(data, version === 1 ? keys : [...keys, 'types', 'builtIns', 'numberStyle', 'identifierPrefixes']);
   const textList = (key: string, count: number, length: number, filter: RegExp) =>
     [...new Set(asList(data[key], key, count).map((item) => asText(item, key, length, filter)))];
   const language = asText(data.language, 'language', 32, label).toLowerCase();
@@ -65,7 +71,17 @@ export function validateSyntax(value: unknown): SyntaxDefinition {
   });
   const markers = [...lineComments, ...blockComments.map((entry) => entry.start), ...strings.map((entry) => entry.quote)];
   if (new Set(markers).size !== markers.length) throw Error('同じ開始記号が複数の規則で使われています。');
-  return { schemaVersion: 1, language, aliases, keywords: textList('keywords', 600, 64, keyword), lineComments, blockComments, strings };
+  const definition: SyntaxDefinition = { schemaVersion: version, language, aliases, keywords: textList('keywords', 600, 64, keyword), lineComments, blockComments, strings };
+  if (version === 1) return definition;
+
+  const types = textList('types', 600, 64, keyword);
+  const builtIns = textList('builtIns', 600, 64, keyword);
+  const scopedWords = [...definition.keywords, ...types, ...builtIns];
+  if (new Set(scopedWords).size !== scopedWords.length) throw Error('同じ単語が複数の分類にあります。');
+  const identifierPrefixes = textList('identifierPrefixes', 12, 12, /^[^\p{L}\p{N}_\s\u0000-\u001f\u007f]+$/u);
+  if (identifierPrefixes.some((prefix) => markers.includes(prefix))) throw Error('記号がコメントまたは文字列の開始と重複しています。');
+  if (data.numberStyle !== undefined && data.numberStyle !== 'verilog') throw Error('numberStyle の値が正しくありません。');
+  return { ...definition, types, builtIns, identifierPrefixes, ...(data.numberStyle === 'verilog' ? { numberStyle: 'verilog' } : {}) };
 }
 
 export function putSyntax(definitions: SyntaxDefinition[], next: SyntaxDefinition): SyntaxDefinition[] {
@@ -93,7 +109,12 @@ export function restoreSyntax(text: string | null): SyntaxDefinition[] {
 const escapeHtml = (value: string) => value.replace(/[&<>]/g, (char) => char === '&' ? '&amp;' : char === '<' ? '&lt;' : '&gt;');
 
 export function literalSyntax(definition: SyntaxDefinition) {
-  const keywords = new Set(definition.keywords);
+  const scopes = new Map<string, string>([
+    ...definition.keywords.map((word) => [word, 'keyword'] as const),
+    ...(definition.types ?? []).map((word) => [word, 'type'] as const),
+    ...(definition.builtIns ?? []).map((word) => [word, 'built_in'] as const),
+  ]);
+  const prefixes = [...(definition.identifierPrefixes ?? [])].sort((a, b) => b.length - a.length);
   const rules = [
     ...definition.lineComments.map((start) => ({ start, end: '', escape: '', scope: 'comment' })),
     ...definition.blockComments.map(({ start, end }) => ({ start, end, escape: '', scope: 'comment' })),
@@ -103,6 +124,11 @@ export function literalSyntax(definition: SyntaxDefinition) {
   return (code: string) => {
     const output: string[] = [];
     const words = /[\p{L}\p{N}_$]+/uy;
+    // Fixed, bounded by the code block limit; imports never supply patterns.
+    const number = /(?:(?:[0-9][0-9_]*[ \t]*)?'[sS]?(?:[bB][ \t]*[01xXzZ?][01_xXzZ?]*|[oO][ \t]*[0-7xXzZ?][0-7_xXzZ?]*|[dD][ \t]*(?:[0-9][0-9_]*|[xXzZ?]_*)|[hH][ \t]*[0-9a-fA-FxXzZ?][0-9a-fA-F_xXzZ?]*)|'[01xXzZ]|[0-9][0-9_]*(?:\.[0-9][0-9_]*)?(?:(?:[eE][+-]?[0-9][0-9_]*)|(?:fs|ps|ns|us|ms|s))?)(?![\p{L}\p{N}_$])/uy;
+    const identifier = /[\p{L}_][\p{L}\p{N}_$]*/uy;
+    const wordChar = /[\p{L}\p{N}_$]/u;
+    const escapedIdentifier = /\\[!-~]+/y;
     let i = 0;
     let plain = 0;
     function token(end: number, scope: string) {
@@ -130,9 +156,29 @@ export function literalSyntax(definition: SyntaxDefinition) {
         token(Math.min(end, code.length), rule.scope);
         continue;
       }
+      const char = code[i];
+      if (definition.numberStyle === 'verilog') {
+        // Escaped HDL identifiers may contain characters that otherwise start tokens.
+        if (char === '\\' && (i === 0 || /\s/u.test(code[i - 1]))) {
+          escapedIdentifier.lastIndex = i;
+          if (escapedIdentifier.exec(code)) { i = escapedIdentifier.lastIndex; continue; }
+        }
+        if ((char === "'" || (char >= '0' && char <= '9')) && (i === 0 || !wordChar.test(code[i - 1]))) {
+          number.lastIndex = i;
+          if (number.exec(code)) { token(number.lastIndex, 'number'); continue; }
+        }
+      }
+      let prefixEnd = 0;
+      for (const prefix of prefixes) {
+        if (!code.startsWith(prefix, i)) continue;
+        identifier.lastIndex = i + prefix.length;
+        if (identifier.exec(code)) { prefixEnd = identifier.lastIndex; break; }
+      }
+      if (prefixEnd) { token(prefixEnd, 'preprocessor'); continue; }
       words.lastIndex = i;
       const word = words.exec(code)?.[0];
-      if (word && keywords.has(word)) token(i + word.length, 'keyword');
+      const scope = word && scopes.get(word);
+      if (word && scope) token(i + word.length, scope);
       else i += word?.length ?? 1;
     }
     return output.join('') + escapeHtml(code.slice(plain));

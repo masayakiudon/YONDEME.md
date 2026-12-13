@@ -47,7 +47,7 @@ test('imported labels and alias are case-insensitive, literal tokens are escaped
 test('malformed schema, built-in and custom collisions, and oversized input are rejected', async () => {
   const { parseSyntax, putSyntax, restoreSyntax } = await import('../src/syntax-definitions.ts');
   const valid = parseSyntax('{"schemaVersion":1,"language":"verilog","aliases":["v"]}');
-  assert.throws(() => parseSyntax('{"schemaVersion":2,"language":"v"}'), /schemaVersion/);
+  assert.throws(() => parseSyntax('{"schemaVersion":3,"language":"v"}'), /schemaVersion/);
   assert.throws(() => parseSyntax('{"schemaVersion":1,"language":"v","script":"invalid"}'), /未対応/);
   assert.throws(() => parseSyntax(' '.repeat(65_537)), /64 KB/);
   assert.throws(() => putSyntax([], { ...valid, aliases: ['py'] }), /重複/);
@@ -64,4 +64,59 @@ test('Bash argument count is not a comment and nested quotes keep the surroundin
   assert.match(html, /hljs-subst">\$\(basename/);
   assert.match(html, /text&quot;<\/span>/);
   assert.match(html, /hljs-keyword">fi<\/span>/);
+});
+
+test('SystemVerilog schema 2 renders types, numbers, directives and system tasks using existing scopes', async () => {
+  const { parseSyntax, putSyntax, restoreSyntax } = await import('../src/syntax-definitions.ts');
+  const { readFile } = await import('node:fs/promises');
+  const fromDocs = async (name) => parseSyntax(await readFile(new URL('../docs/syntax/'+name, import.meta.url),'utf8'));
+  const [legacy, enhanced] = await Promise.all([fromDocs('verilog.yomu-syntax.json'), fromDocs('verilog-systemverilog.yomu-syntax.json')]);
+  const definitions = restoreSyntax(JSON.stringify(putSyntax([legacy], enhanced)));
+  assert.equal(definitions.length, 1);
+  assert.deepEqual(definitions[0], enhanced);
+  const tick = String.fromCharCode(96);
+  const fence = tick.repeat(3);
+  const source = [
+    'parameter int THRESHOLD = 10;',
+    'output logic [DATA_WIDTH-1:0] count_out;',
+    "assign x = 1'b1 + 8'hFF + 4'sb10xz + '0 + 12 'd 15 + 2.5e-3 + 10ns;",
+    tick+'ifdef DEBUG',
+    tick+'include "file.svh"',
+    'assign value = '+tick+'WIDTH;',
+    '$display("'+tick+'NOT_A_MACRO <b>"); // '+tick+"include 12'hAA",
+    '/* '+tick+'include 3ns */',
+    'logic \\int.form ; logic ordinary123;'
+  ].join('\n');
+  for (const label of ['verilog','v','systemverilog','SV','vh','svh']) {
+    const html = renderMarkdown(fence+label+'\n'+source+'\n'+fence, definitions);
+    for (const [scope, values] of [
+      ['keyword', ['parameter', 'output', 'assign']],
+      ['type', ['int', 'logic']],
+      ['number', ['10','1','0',"1'b1","8'hFF","4'sb10xz","'0","12 'd 15",'2.5e-3','10ns']],
+      ['preprocessor', [tick+'ifdef',tick+'include',tick+'WIDTH']],
+      ['string', ['"file.svh"', '"'+tick+'NOT_A_MACRO &lt;b&gt;"']],
+      ['built_in', ['$display']]
+    ]) {
+      for (const value of values) assert.ok(html.includes('hljs-'+scope+'">'+value+'</span>'), scope+': '+value);
+    }
+    assert.ok(html.includes('DATA_WIDTH-<span class="hljs-number">1</span>:<span class="hljs-number">0</span>'));
+    assert.ok(html.includes('hljs-comment">// '+tick+"include 12'hAA</span>"));
+    assert.ok(html.includes('hljs-comment">/* '+tick+'include 3ns */</span>'));
+    assert.ok(html.includes('\\int.form ;'));
+    assert.ok(html.includes(' ordinary123;'));
+    const code = html.match(/<code[^>]*>([\s\S]*?)<\/code>/)?.[1] ?? '';
+    assert.equal(code.replace(/<\/?span(?: class="[^"]+")?>/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&'), source+'\n');
+  }
+  const literalOnly = renderMarkdown(fence+'verilog\n'+source+'\n'+fence, [legacy]);
+  assert.doesNotMatch(literalOnly, /hljs-(?:type|number|preprocessor)/);
+});
+
+test('optional syntax rules are validated and never accept user regex', async () => {
+  const { validateSyntax } = await import('../src/syntax-definitions.ts');
+  const data = {schemaVersion:2, language:'demo'};
+  assert.throws(() => validateSyntax({...data, numberStyle:'a.*'}), /numberStyle/);
+  assert.throws(() => validateSyntax({...data, regex:['a.*']}), /未対応/);
+  assert.throws(() => validateSyntax({...data, keywords:['int'], types:['int']}), /複数の分類/);
+  assert.throws(() => validateSyntax({...data, identifierPrefixes:['//'],lineComments:['//']}), /重複/);
+  assert.throws(() => validateSyntax({...data, schemaVersion:1, types:['int']}), /未対応/);
 });
