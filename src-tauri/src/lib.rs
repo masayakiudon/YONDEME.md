@@ -3,16 +3,63 @@ mod document_links;
 use std::sync::Mutex;
 
 use tauri::{Emitter, Manager};
+#[cfg(desktop)]
+use tauri_plugin_fs::FsExt;
 
 #[cfg(target_os = "android")]
 use tauri::State;
 
 #[derive(Default)]
-struct OpenedFiles(Mutex<Vec<tauri::Url>>);
+struct OpenedFiles(Mutex<Vec<String>>);
 
 #[tauri::command]
-fn opened_files(app: tauri::AppHandle) -> Vec<tauri::Url> {
+fn opened_files(app: tauri::AppHandle) -> Vec<String> {
     std::mem::take(&mut *app.state::<OpenedFiles>().0.lock().unwrap())
+}
+
+#[cfg(any(desktop, target_os = "ios", target_os = "android"))]
+fn queue_opened_files(app: &tauri::AppHandle, files: Vec<String>) {
+    if files.is_empty() {
+        return;
+    }
+    app.state::<OpenedFiles>().0.lock().unwrap().extend(files);
+    let _ = app.emit("files-opened", ());
+}
+
+#[cfg(desktop)]
+fn grant_desktop_document(app: &tauri::AppHandle, path: &std::path::Path) -> bool {
+    // Grant only supported regular files delivered by native open/drop events.
+    // Do not open dropped folders or grant their descendants.
+    desktop_document_path(path).is_some_and(|path| app.fs_scope().allow_file(&path).is_ok())
+}
+
+#[cfg(desktop)]
+fn desktop_document_path(path: &std::path::Path) -> Option<std::path::PathBuf> {
+    if !path.is_absolute() || !document_links::supported_document(path) {
+        return None;
+    }
+    let canonical = path.canonicalize().ok()?;
+    (canonical.is_file() && document_links::supported_document(&canonical)).then_some(canonical)
+}
+
+#[cfg(all(test, desktop))]
+#[test]
+fn desktop_open_accepts_regular_documents_not_folders_or_other_files() {
+    let directory = std::env::temp_dir().join(format!("yomu-open-test-{}", std::process::id()));
+    std::fs::create_dir(&directory).unwrap();
+    let document = directory.join("日本語の資料 #1.MD");
+    let other = directory.join("other.png");
+    let folder = directory.join("folder.md");
+    std::fs::write(&document, b"# fixture").unwrap();
+    std::fs::write(&other, b"not a document").unwrap();
+    std::fs::create_dir(&folder).unwrap();
+
+    let url = tauri::Url::from_file_path(&document).unwrap();
+    assert_eq!(desktop_document_path(&url.to_file_path().unwrap()), Some(document.canonicalize().unwrap()));
+    assert!(desktop_document_path(&other).is_none());
+    assert!(desktop_document_path(&folder).is_none());
+    assert!(desktop_document_path(std::path::Path::new("relative.md")).is_none());
+    std::fs::remove_dir_all(directory).unwrap();
 }
 
 #[cfg(target_os = "android")]
@@ -132,13 +179,37 @@ pub fn run() {
         .expect("error while building Tauri application")
         .run(|app, event| {
             #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
-            if let tauri::RunEvent::Opened { urls } = event {
-                app.state::<OpenedFiles>()
-                    .0
-                    .lock()
-                    .unwrap()
-                    .extend(urls.iter().cloned());
-                let _ = app.emit("files-opened", urls);
+            if let tauri::RunEvent::Opened { urls } = &event {
+                #[cfg(target_os = "macos")]
+                let files = urls
+                    .iter()
+                    .filter_map(|url| url.to_file_path().ok())
+                    .filter(|path| grant_desktop_document(app, path))
+                    .filter_map(|path| path.into_os_string().into_string().ok())
+                    .collect();
+                #[cfg(not(target_os = "macos"))]
+                let files = urls
+                    .iter()
+                    .filter(|url| matches!(url.scheme(), "file" | "content"))
+                    .map(ToString::to_string)
+                    .collect();
+                queue_opened_files(app, files);
+            }
+            #[cfg(desktop)]
+            if let tauri::RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }),
+                ..
+            } = &event
+            {
+                if label == "main" {
+                    let files = paths
+                        .iter()
+                        .filter(|path| grant_desktop_document(app, path))
+                        .filter_map(|path| path.to_str().map(str::to_owned))
+                        .collect();
+                    queue_opened_files(app, files);
+                }
             }
         });
 }

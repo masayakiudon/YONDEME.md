@@ -266,12 +266,21 @@
     window.addEventListener('pagehide', flushSession);
 
     if (isTauri()) {
-      void listen<string[]>('files-opened', (event) => {
-        void restored.then(() => { if (mounted) return openNativeFiles(event.payload); });
-      }).then((stop) => { if (mounted) unlisten = stop; else stop(); });
-      void restored.then(() => invoke<string[]>('opened_files'))
-        .then((files) => { if (mounted) return openNativeFiles(files); })
-        .catch(() => { if (mounted) notice = '共有されたファイルを取得できませんでした。'; });
+      // Drain the native queue after the listener is ready, including launch
+      // events that arrived before the webview mounted. An event is only a signal.
+      let pendingOpen = restored;
+      function drainNativeFiles() {
+        pendingOpen = pendingOpen.then(async () => {
+          if (!mounted) return;
+          const files = await invoke<string[]>('opened_files');
+          if (mounted && files.length) await openNativeFiles(files);
+        }).catch(() => { if (mounted) notice = '共有されたファイルを取得できませんでした。'; });
+      }
+      void listen('files-opened', drainNativeFiles).then((stop) => {
+        if (!mounted) { stop(); return; }
+        unlisten = stop;
+        drainNativeFiles();
+      }).catch(() => drainNativeFiles());
     } else {
       (window as LaunchQueueWindow).launchQueue?.setConsumer(({ files }) => {
         void restored.then(() => { if (mounted) return openBrowserHandles(files); });
@@ -304,14 +313,8 @@
       : 'ファイルを開けませんでした。UTF-8 の文書か、読み取り権限を確認してください。';
   }
 
-  async function openNativeFiles(urls: string[]) {
-    await loadDocuments(urls.map(async (url) => {
-      const parsed = new URL(url);
-      if (parsed.protocol !== 'content:' && parsed.protocol !== 'file:') {
-        throw new Error('この形式のファイルURLは開けません');
-      }
-      return readNativeDocument(url);
-    }));
+  async function openNativeFiles(paths: string[]) {
+    await loadDocuments(paths.map((path) => readNativeDocument(path)));
   }
 
   function applySyntaxFile(raw: string) {

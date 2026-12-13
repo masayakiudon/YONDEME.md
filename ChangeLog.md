@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix macOS Finder document opens and let desktop users drop supported files onto the window. Grant access only to those files.
+
 - Fix Web preview image folders when the browser returns two handles for the same unchanged Markdown; show image read failures in Preview.
 
 - Allow Android to read relative Markdown images inside a user-approved folder and explain the flow in Welcome.

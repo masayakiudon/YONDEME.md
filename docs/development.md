@@ -19,7 +19,7 @@ npm run dev
 | GitHub Pages | `npm run build:pages` | `dist/pwa/pages/` |
 | Android arm64 | `npm run build:android:arm64` | `dist/android/arm64/` |
 
-Android APK の生成にはローカル署名鍵が必要です。APK、署名鍵、開発用の端末や署名情報は Git に入れません。Windows x64 はリポジトリの「Build Windows x64」ワークフローでもビルドできます。macOS 共通版は `npm run tauri build -- --target universal-apple-darwin --bundles app` で生成できます。
+Android APK の生成にはローカル署名鍵が必要です。APK、署名鍵、開発用の端末や署名情報は Git に入れません。Windows x64 はリポジトリの「Build Windows x64」ワークフローでもビルドできます。macOS 共通版は `npm run tauri build -- --target universal-apple-darwin --bundles app,dmg` で生成できます。配布する DMG には `Yomu.app` と `Applications` へのリンクを入れ、アプリをドラッグしてインストールできることを確認します。
 
 iPad 開発版には iOS SDK、Rust の `aarch64-apple-ios`、XcodeGen、CocoaPods が必要です。署名チームを設定してから、`npm run tauri ios build -- --target aarch64 --archive-only --export-method debugging` で作成します。開発モードの端末へは Xcode または `xcrun devicectl device install app` で入れられます。
 

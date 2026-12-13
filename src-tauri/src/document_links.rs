@@ -15,7 +15,7 @@ const MAX_IMAGE: u64 = 16 * 1024 * 1024;
 #[derive(Default)]
 pub struct LinkRoots(Mutex<HashMap<PathBuf, PathBuf>>);
 
-fn supported_document(path: &Path) -> bool {
+pub(crate) fn supported_document(path: &Path) -> bool {
     path.extension()
         .and_then(|ext| ext.to_str())
         .is_some_and(|ext| matches!(ext.to_ascii_lowercase().as_str(), "md" | "markdown" | "txt" | "json" | "csv" | "tsv"))
