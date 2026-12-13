@@ -1,5 +1,9 @@
 # ChangeLog
 
+## Unreleased
+
+- Shorten the README, move practical details to focused guides, and refresh the bundled Welcome Markdown without overwriting edits.
+
 ## 1.0.0
 
 - Preview footnotes in place on mouse hover, keyboard focus, or touch, with tap-away dismissal.

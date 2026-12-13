@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { createDraft, isDirty } from '../src/draft.ts';
-import { restoreTab, snapshotTab } from '../src/session.ts';
+import { refreshWelcomeTab, restoreTab, snapshotTab } from '../src/session.ts';
 
 test('checkpoint restores edits without treating them as a save or trusting cached native access', () => {
   const draft = { ...createDraft('\uFEFFbefore\r\n'), text: 'after\n' };
@@ -22,4 +23,28 @@ test('a new empty draft and its confirmed name survive a session round trip with
   assert.equal(restored.draft.text, '');
   assert.equal(restored.newFile, true);
   assert.equal(restored.target, undefined);
+});
+
+test('upgrade updates only the untouched original Welcome tab', () => {
+  const old = readFileSync(new URL('./fixtures/welcome-v1.0.0.md', import.meta.url), 'utf8');
+  const current = readFileSync(new URL('../src/welcome.md', import.meta.url), 'utf8');
+  const original = { id: 'document-1', name: 'Welcome.md', raw: old };
+  const renewed = refreshWelcomeTab(original, current);
+  assert.notStrictEqual(renewed, original);
+  const restored = restoreTab(renewed);
+  assert.equal(restored.draft.text, current);
+  assert.equal(isDirty(restored.draft), false);
+
+  for (const change of [
+    { unsaved: '# My changes' },
+    { raw: '# Saved notes' },
+    { name: 'Renamed.md' },
+    { id: 'document-2' },
+    { newFile: true },
+    { target: { kind: 'native', path: '/sample/Welcome.md', writable: true } },
+  ]) {
+    const other = { ...original, ...change };
+    assert.strictEqual(refreshWelcomeTab(other, current), other);
+  }
+  assert.strictEqual(refreshWelcomeTab(renewed, current), renewed);
 });

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { version as appVersion } from '../package.json';
+  import welcomeMarkdown from './welcome.md?raw';
   import { invoke, isTauri } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { open, save } from '@tauri-apps/plugin-dialog';
@@ -24,7 +25,7 @@
   import { createDraft, encodeDraft, isDirty, markSaved, type Draft } from './draft';
   import { decodeNativeUtf8, decodeUtf8, readUtf8, webDocumentTypes, type FilePickerWindow } from './web-files';
   import { confirmDraftName, nextDraftName } from './document-name';
-  import { loadSession, restoreTab, snapshotTab, writeSession, type PreviewEdit, type Session, type Target } from './session';
+  import { loadSession, refreshWelcomeTab, restoreTab, snapshotTab, writeSession, type PreviewEdit, type Session, type Target } from './session';
 
   const documentExtensions = ['md', 'markdown', 'txt', 'json', 'csv', 'tsv'];
   const acceptedExtensions = documentExtensions.map((extension) => '.' + extension);
@@ -66,7 +67,6 @@
     variables: Record<string, string>;
   };
 
-  const sample = `# Yomu\n\nローカル文書を軽快に読むための **Markdown ビューア** です。\n\n## 主な記法\n\n- 箇条書きとチェックリスト\n- インラインコード: \`npm run dev\`\n- [Markdown](https://commonmark.org/) リンク\n\n| 機能 | 状態 |\n| --- | --- |\n| Source / Preview | 試作中 |\n| 表の横スクロール | 対応 |\n\n\u0060\u0060\u0060ts\nconst viewer = "local-first";\n\u0060\u0060\u0060\n`;
   const palettes: Palette[] = [
     {
       id: 'red',
@@ -120,7 +120,7 @@
     return `document-${++documentIdSequence}`;
   }
 
-  let documents: Document[] = [{ id: createDocumentId(), name: 'Welcome.md', draft: createDraft(sample) }];
+  let documents: Document[] = [{ id: createDocumentId(), name: 'Welcome.md', draft: createDraft(welcomeMarkdown) }];
   let activeId = documents[0].id;
   let mode: 'preview' | 'source' = 'preview';
   let selectedPaletteId = 'red';
@@ -218,7 +218,7 @@
     try {
       const saved = await loadSession();
       if (!saved) return;
-      let restored: Document[] = saved.tabs.map(restoreTab);
+      let restored: Document[] = saved.tabs.map((tab) => restoreTab(refreshWelcomeTab(tab, welcomeMarkdown)));
       if (androidTauri()) {
         restored = await Promise.all(restored.map(async (doc) => {
           if (doc.target?.kind !== 'native' || !doc.target.path.startsWith('content://')) return doc;

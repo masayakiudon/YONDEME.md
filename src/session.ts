@@ -35,6 +35,15 @@ export function snapshotTab(doc: { id: string; name: string; draft: Draft; targe
     unsaved: isDirty(doc.draft) ? doc.draft.text : undefined, target: doc.target, newFile: doc.newFile };
 }
 
+// Previous builds persisted the original onboarding example as an ordinary tab.
+const legacyWelcomeMarkdown = `# Yomu\n\nローカル文書を軽快に読むための **Markdown ビューア** です。\n\n## 主な記法\n\n- 箇条書きとチェックリスト\n- インラインコード: \`npm run dev\`\n- [Markdown](https://commonmark.org/) リンク\n\n| 機能 | 状態 |\n| --- | --- |\n| Source / Preview | 試作中 |\n| 表の横スクロール | 対応 |\n\n\u0060\u0060\u0060ts\nconst viewer = "local-first";\n\u0060\u0060\u0060\n`;
+
+export function refreshWelcomeTab(tab: TabSnapshot, currentMarkdown: string): TabSnapshot {
+  if (tab.id !== 'document-1' || tab.name !== 'Welcome.md' || tab.target ||
+      tab.newFile || tab.unsaved !== undefined || tab.raw !== legacyWelcomeMarkdown) return tab;
+  return { ...tab, raw: currentMarkdown };
+}
+
 export function restoreTab(tab: TabSnapshot) {
   const draft = createDraft(tab.raw);
   if (tab.unsaved !== undefined) draft.text = tab.unsaved;
