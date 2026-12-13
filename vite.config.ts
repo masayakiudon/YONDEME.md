@@ -21,6 +21,7 @@ export default defineConfig(({ mode }) => {
       svelte(),
       ...(isPwa ? [VitePWA({
         registerType: 'autoUpdate',
+        workbox: { globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,ttf}'] },
         includeAssets: ['icon-192.png', 'icon-512.png', 'icon.svg'],
         manifest: {
           id: base,
@@ -51,7 +52,12 @@ export default defineConfig(({ mode }) => {
         }
       })] : [])
     ],
-    build: { outDir, ...(mode === 'pages' ? { license: { fileName: 'THIRD-PARTY-LICENSES.md' } } : {}) },
+    build: {
+      outDir,
+      // Native CSP allows bundled fonts but not data: font URLs.
+      assetsInlineLimit: (path) => /\.(?:woff2?|ttf)$/i.test(path) ? false : undefined,
+      ...(mode === 'pages' ? { license: { fileName: 'THIRD-PARTY-LICENSES.md' } } : {})
+    },
     clearScreen: false,
     server: { port: 1420, strictPort: true }
   };

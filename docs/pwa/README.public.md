@@ -6,6 +6,8 @@ Web版 `{{VERSION}}`
 
 Yomuは、端末にあるMarkdownやテキスト文書を軽快に読むためのビューアです。UTF-8のMarkdown・TXT・JSON・CSV・TSVに対応し、タブ、文書内検索、Sourceの編集が使えます。MarkdownのコードブロックはShell・Pythonに標準対応し、ほかの言語の色分けも自分で追加できます。
 
+MarkdownのPreviewで脚注・注意枠・LaTeX数式・図を表示できます。[対応記法とサンプル](https://github.com/masayakiudon/Yomu-MarkdownViewer/blob/main/docs/markdown-preview.md)
+
 ## 使い方
 
 1. 上のリンクを開き、左側の「ファイルを開く」から端末にある文書を選びます。

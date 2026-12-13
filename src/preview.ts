@@ -1,11 +1,18 @@
 import MarkdownIt from 'markdown-it';
 import Token from 'markdown-it/lib/token.mjs';
 import taskLists from 'markdown-it-task-lists';
+import { installMarkdownMarkup } from './markdown-markup.ts';
+import { installPreviewMath } from './preview-math.ts';
+import { installPreviewDiagrams } from './preview-diagrams.ts';
 import { codeHighlighter } from './code-highlight.ts';
 import type { SyntaxDefinition } from './syntax-definitions.ts';
 import { isRelativeImageReference } from './local-images.ts';
 
 const parser = new MarkdownIt({ html: false, linkify: true, breaks: false }).use(taskLists, { enabled: false });
+installMarkdownMarkup(parser);
+installPreviewMath(parser);
+installPreviewDiagrams(parser);
+
 
 parser.renderer.rules.table_open = (tokens, index, options, _env, renderer) => {
   let columns = 1;
@@ -36,6 +43,7 @@ export function renderMarkdown(text: string, definitions: SyntaxDefinition[] = [
   const environment = {};
   const tokens = parser.parse(text, environment);
   for (const token of tokens) {
+    if (token.type === 'footnote_block_open') break;
     if (token.map && !token.hidden && token.tag && token.nesting !== -1 && !['inline', 'table_open', 'thead_open', 'tbody_open'].includes(token.type)) {
       token.attrSet('data-source-line', String(token.map[0]));
     }

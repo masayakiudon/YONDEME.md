@@ -16,7 +16,7 @@ if (files.some((file) => !/^(?:assets|index\.html|manifest\.webmanifest|register
   throw Error('Unexpected Pages build file');
 }
 const assets = await readdir(join(build, 'assets'), { withFileTypes: true });
-if (!assets.length || assets.some((file) => !file.isFile() || !/^[\w-]+\.(?:js|css)$/.test(file.name))) {
+if (!assets.length || assets.some((file) => !file.isFile() || !/^[\w-]+(?:\.[\w-]+)*-[\w-]{8}\.(?:js|css|woff2?|ttf)$/.test(file.name))) {
   throw Error('Unexpected asset file');
 }
 await rm(stage, { recursive: true, force: true });

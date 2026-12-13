@@ -34,7 +34,7 @@ export function findPreview(root: HTMLElement, query: string): PreviewMatch[] {
   }
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
-      return node instanceof Element && node.matches('button, [role="status"]')
+      return node instanceof Element && node.matches('button, [role="status"], [hidden], .katex-mathml')
         ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
     },
   });

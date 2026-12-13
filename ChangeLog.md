@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Render footnotes, GitHub-style alerts, LaTeX math, Mermaid flowcharts and sequence diagrams, WaveDrom timing diagrams, and static inline Vega-Lite charts in local Markdown Preview. Bump to 0.10.0.
+
 - Load supported Markdown images relative to the source document with bounded, read-only access. Bump to 0.9.5.
 
 - Decode linked local files when native Tauri IPC returns a byte array instead of an ArrayBuffer. Bump to 0.9.4.

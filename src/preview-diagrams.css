@@ -1,0 +1,25 @@
+.markdown-body .yomu-diagram {
+  margin: 1em 0;
+  max-width: 100%;
+}
+.markdown-body .yomu-diagram-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: transparent;
+}
+.markdown-body .yomu-diagram-scroll > img {
+  display: block;
+  max-width: none;
+  height: auto;
+  object-fit: contain;
+  object-position: left center;
+}
+.markdown-body .yomu-diagram-error {
+  margin: 0 0 .25em;
+  color: var(--muted);
+  font-size: .9em;
+}
+.markdown-body .yomu-diagram-error + pre { margin-top: .25em; }

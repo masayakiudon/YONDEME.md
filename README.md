@@ -84,6 +84,8 @@ iPad 対応の Xcode プロジェクトは `src-tauri/gen/apple/` にありま�
 
 複数の `.md` / `.markdown` / `.txt` / `.json` / `.csv` / `.tsv` ファイルを開けます。原文は Source で編集できます。Markdown、CSV、TSV は Source / Preview を切り替えられます。UTF-8 の CSV / TSV は「ファイルを開く」から選ぶと表で表示し、先頭行もデータとして扱います。どの形式も共通の表表示で、横スクロール時は画面幅の3倍まで、画面幅に収めるときはプレビュー幅に合わせます。Markdown プレビューは HTML を無効にした markdown-it の出力を DOMPurify でサニタイズします。Web/PWA と Tauri は同じ Svelte UI を使います。
 
+[Markdownの拡張記法](docs/markdown-preview.md)として、脚注、GitHub形式の注意枠、LaTeX数式、Mermaid、WaveDrom、Vega-Liteの一部を表示できます。数式や図は端末内で描画します。
+
 Markdownの相対画像（PNG／JPEG／GIF／WebP）は、元の文書が入っているフォルダを基準に表示します。Web版では、対応ブラウザで「相対画像のフォルダを選ぶ」からフォルダの読み取りを許可してください。
 
 Sourceの「右端で折り返す」は設定で切り替えられます。Markdownプレビューではポインターをリンクに重ねるとリンク先が表示されます。相対リンクの対応文書は別タブで開きます（Web版は対応ブラウザでリンク元フォルダの選択が必要です）。

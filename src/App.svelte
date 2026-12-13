@@ -5,6 +5,9 @@
   import { open, save } from '@tauri-apps/plugin-dialog';
   import { readFile, writeTextFile } from '@tauri-apps/plugin-fs';
   import DOMPurify from 'dompurify';
+  import { jumpToFootnote } from './markdown-markup';
+  import { hydratePreviewMath } from './preview-math';
+  import { hydratePreviewDiagrams } from './preview-diagrams';
   import { classifyPreviewLink, headingForFragment, nativeLinkPath } from './document-links';
   import { localImageParts, nativeImageBlob, imageFromFolder } from './local-images';
   import { parseDelimited, parseDelimitedWithLines, replaceDelimitedCell } from './delimited';
@@ -1089,6 +1092,36 @@
     return { update, destroy: clear };
   }
 
+  function previewExtensions(node: HTMLElement, initial: { owner: string; rendered: string; markdown: boolean }) {
+    let generation = 0;
+    let controller: AbortController | undefined;
+    let previous: typeof initial | undefined;
+    function update(input: typeof initial) {
+      if (previous?.rendered === input.rendered && previous.markdown === input.markdown) return;
+      previous = input;
+      const run = ++generation;
+      controller?.abort();
+      controller = input.markdown ? new AbortController() : undefined;
+      const signal = controller?.signal;
+      if (!signal) return;
+      void tick().then(async () => {
+        if (run !== generation) return;
+        const refreshSearch = () => {
+          if (!signal.aborted && searchOpen && !composingSearch && active &&
+              visibleMode === 'preview') {
+            queueSearch(searchQuery, active.id, active.draft.text, visibleMode, input.rendered);
+          }
+        };
+        await Promise.all([
+          hydratePreviewMath(node).then(refreshSearch),
+          hydratePreviewDiagrams(node, signal, refreshSearch),
+        ]);
+      });
+    }
+    update(initial);
+    return { update, destroy() { ++generation; controller?.abort(); } };
+  }
+
   function previewActions(node: HTMLElement) {
     const from = (target: EventTarget | null) => target instanceof Element
       ? target.closest<HTMLElement>('[data-yomu-cell], [data-yomu-plain]') : null;
@@ -1098,6 +1131,7 @@
       const link = anchor(event.target);
       if (link) {
         event.preventDefault();
+        if (jumpToFootnote(node, link)) { hoveredLink = ''; return; }
         const href = link.getAttribute('href');
         if (href) void openPreviewLink(href);
         return;
@@ -1403,6 +1437,7 @@
         <article bind:this={previewArticle} class:heading-trail-enabled={kind === 'markdown' && headingTrailEnabled}
           class:tables-fit={tableMode === 'fit'} class="document-view markdown-body"
           use:keepTableWidths={{ rendered, tableMode }} use:previewActions
+          use:previewExtensions={{ owner: active.id, rendered, markdown: kind === 'markdown' }}
           use:previewLocalImages={{ owner: active.id, target: active.target, html: rendered, revision: imageFolderRevision }}
           use:trackHeadingTrail={{ enabled: kind === 'markdown' && headingTrailEnabled, depth: headingDepth, owner: active.id, rendered, report: reportHeading }}>
           {#if kind === 'plain'}

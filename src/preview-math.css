@@ -1,0 +1,14 @@
+.markdown-body .yomu-math-block {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.markdown-body .yomu-math-block > .katex-display {
+  width: max-content;
+  min-width: 100%;
+}
+.markdown-body [data-yomu-math-state="error"] {
+  font-family: ui-monospace, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
