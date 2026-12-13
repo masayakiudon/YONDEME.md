@@ -21,13 +21,38 @@
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; min-height: 100vh; min-height: 100dvh; }
 .app-shell { display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: 100vh; }
-.sidebar { border-right: 1px solid var(--line); padding: 20px 14px; background: var(--sidebar); }
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  border-right: 1px solid var(--line);
+  padding: 20px 14px max(14px, env(safe-area-inset-bottom));
+  background: var(--sidebar);
+}
+.sidebar > :is(.sidebar-heading, .settings-wrap, .file-actions) { flex-shrink: 0; }
+.sidebar-version {
+  flex: none;
+  margin-top: auto;
+  padding: 10px 4px 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
 .sidebar-heading { display: flex; align-items: baseline; justify-content: space-between; font-size: 14px; margin: 0 4px 18px; }
 .sidebar-count { color: var(--muted); font-size: 12px; }
 .sidebar-close { display: none; border: 0; background: transparent; color: var(--muted); font-size: 26px; cursor: pointer; line-height: 1; }
 .open-button, .toolbar button, .segmented button { font: inherit; color: inherit; border: 1px solid var(--line); background: var(--surface); border-radius: 7px; padding: 9px 12px; cursor: pointer; }
 .open-button { width: 100%; font-size: 14px; }
-.file-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-top: 14px; }
+.file-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin-top: 14px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .file-row { display: grid; grid-template-columns: minmax(0, 1fr) 36px; align-items: stretch; border-radius: 6px; }
 .file-row.active { background: var(--accent-tint); }
 .file-name { display: flex; align-items: center; gap: 4px; border: 0; background: transparent; text-align: left; min-width: 0; padding: 9px 0 9px 8px; color: inherit; font: inherit; cursor: pointer; }
@@ -109,7 +134,7 @@ body { margin: 0; min-width: 320px; min-height: 100vh; min-height: 100dvh; }
 @media (max-width: 700px) {
   .app-shell { display: block; }
   .sidebar { --mobile-sidebar-width: min(82vw, 300px); display: none; position: fixed; z-index: 10; inset: 0 auto 0 0; width: var(--mobile-sidebar-width); overflow-y: auto; box-shadow: 0 0 0 100vmax #0004; }
-  .sidebar-open .sidebar { display: block; }
+  .sidebar-open .sidebar { display: flex; }
   .sidebar-scrim { display: block; position: fixed; z-index: 9; inset: 0; width: 100%; height: 100%; border: 0; background: #0004; }
   .sidebar-close { display: inline-block; }
   .toolbar { height: auto; min-height: 58px; padding: 8px 12px; gap: 8px; flex-wrap: wrap; }

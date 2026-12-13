@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import { version as appVersion } from '../package.json';
   import { invoke, isTauri } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { open, save } from '@tauri-apps/plugin-dialog';
@@ -1350,6 +1351,7 @@
         </div>
       {/each}
     </nav>
+    <small class="sidebar-version" aria-label={"バージョン " + appVersion}>v{appVersion}</small>
   </aside>
   {#if sidebarOpen}<button class="sidebar-scrim" aria-label="メニューを閉じる" onclick={() => (sidebarOpen = false)}></button>{/if}
 
