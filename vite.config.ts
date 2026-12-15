@@ -25,8 +25,8 @@ export default defineConfig(({ mode }) => {
         includeAssets: ['icon-192.png', 'icon-512.png', 'icon.svg'],
         manifest: {
           id: base,
-          name: 'Yomu',
-          short_name: 'Yomu',
+          name: 'YONDEME.md',
+          short_name: 'YONDEME.md',
           description: 'ローカル文書を読むための軽量ビューア',
           lang: 'ja',
           display: 'standalone',

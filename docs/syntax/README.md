@@ -1,4 +1,4 @@
-# Yomu syntax definitions
+# YONDEME.md syntax definitions
 
 In Settings, choose **言語定義（JSON）をインポート** and select one UTF-8 JSON file. Imported definitions are stored locally per installation.
 

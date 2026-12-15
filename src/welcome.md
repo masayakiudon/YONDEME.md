@@ -1,4 +1,4 @@
-# Yomuへようこそ
+# YONDEME.mdへようこそ
 
 **ファイルを開く**で端末上の文書を選ぶか、**新規作成**で空の下書きを作れます。
 
@@ -24,7 +24,7 @@
 
 ```bash
 # Shell と Python は標準で色分けされます
-printf '%s\n' 'Hello, Yomu!'
+printf '%s\n' 'Hello, YONDEME.md!'
 ```
 
 [数式・図などのサンプルを見る](https://github.com/masayakiudon/Yomu-MarkdownViewer/blob/main/docs/markdown-preview.md)

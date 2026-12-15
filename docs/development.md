@@ -8,7 +8,7 @@ npm test
 npm run dev
 ```
 
-ネイティブ開発版は `npm run tauri dev` で起動します。既存インストールとの互換性のため、アプリ識別子 `local.markdownviewer` は維持します。
+ネイティブ開発版は `npm run tauri dev` で起動します。既存インストールとの互換性のため、アプリ識別子 `local.markdownviewer` は維持します。表示名は YONDEME.md ですが、既存の上書き更新を保つため、バンドルやインストーラーの内部名には Yomu を使用します。
 
 ## ビルド
 

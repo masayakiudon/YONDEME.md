@@ -62,3 +62,15 @@ test('the Android guidance replaces the untouched 1.0.1 Welcome, not renamed or 
   const savedAs = { ...tab, target: { kind: 'native', path: '/sample/Welcome.md' } };
   assert.strictEqual(refreshWelcomeTab(savedAs, current), savedAs);
 });
+
+test('the name change updates the exact 1.2.0 Welcome sample but never saved or pending edits', () => {
+  const old = readFileSync(new URL('./fixtures/welcome-v1.2.0.md', import.meta.url), 'utf8');
+  const current = readFileSync(new URL('../src/welcome.md', import.meta.url), 'utf8');
+  const tab = { id: 'document-1', name: 'Welcome.md', raw: old };
+  assert.match(current, /^# YONDEME\.mdへようこそ/m);
+  assert.deepEqual(refreshWelcomeTab(tab, current), { ...tab, raw: current });
+  for (const other of [
+    { ...tab, raw: old + '\nPersonal note\n' }, { ...tab, unsaved: '' },
+    { ...tab, target: { kind: 'native', path: '/sample/Welcome.md' } }
+  ]) assert.strictEqual(refreshWelcomeTab(other, current), other);
+});

@@ -41,7 +41,7 @@ fn resolve_relative(
         }
     }
     if !accepts(&target) {
-        return Err("この種類のファイルはYomuで開けません。".into());
+        return Err("この種類のファイルはYONDEME.mdで開けません。".into());
     }
     let canonical = fs::canonicalize(target).map_err(|_| "リンク先のファイルが見つかりません。")?;
     if !canonical.starts_with(root) || !accepts(&canonical) {

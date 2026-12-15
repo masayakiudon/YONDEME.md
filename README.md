@@ -1,4 +1,6 @@
-# Yomu
+# YONDEME.md
+
+旧称は Yomu です。
 
 端末にある文書を、軽快に読むための Markdown ビューアです。Markdown・TXT・JSON・CSV・TSV を開けます。
 
@@ -28,7 +30,7 @@
 - Shell・Python・JSON のコード色分け。単体の JSON ファイルも Preview で色分けします。ほかの言語や独自の記法も、[言語定義 JSON](docs/syntax/README.md) をインポートして追加できます。
 
 > [!TIP]
-> この README を Yomu で開き、Preview と Source を切り替えると、注意枠やコードの書き方と表示を見比べられます。
+> この README を YONDEME.md で開き、Preview と Source を切り替えると、注意枠やコードの書き方と表示を見比べられます。
 
 ## 開発する
 

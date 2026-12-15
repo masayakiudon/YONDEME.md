@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Rename the displayed product from Yomu to YONDEME.md without changing URLs, app identifiers, or existing installer identities.
+
 - Highlight JSON in Markdown code blocks and in standalone JSON Preview without changing the original formatting.
 
 - Link Source and Preview scrolling to the same document lines in split view.

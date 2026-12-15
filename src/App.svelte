@@ -369,7 +369,7 @@
     try {
       const selected = androidTauri()
         ? (await invoke<{ files: string[] }>('android_open_documents', { syntaxOnly: true })).files[0]
-        : await open({ multiple: false, directory: false, filters: [{ name: 'Yomu Syntax JSON', extensions: ['json'] }] });
+        : await open({ multiple: false, directory: false, filters: [{ name: 'YONDEME.md Syntax JSON', extensions: ['json'] }] });
       if (!selected || Array.isArray(selected)) return;
       if (androidTauri()) {
         const { bytes } = await invoke<{ bytes: number[] }>('android_read_syntax', { uri: selected });
@@ -980,7 +980,7 @@
       return;
     }
     if (link.kind === 'anchor') { jumpToPreviewHeading(link.fragment); return; }
-    if (link.kind === 'blocked' || !origin) { notice = 'このリンクはYomuでは開けません。'; return; }
+    if (link.kind === 'blocked' || !origin) { notice = 'このリンクはYONDEME.mdでは開けません。'; return; }
     const name = link.parts.at(-1)!;
     const position = previewArticle && readPreviewPosition(previewArticle);
     try {
@@ -1089,7 +1089,7 @@
         if (activeId === origin.id) notice = '';
         imageFolderRevision++;
       } else if (reply.status === 'reopen' && activeId === origin.id) {
-        notice = '画像を表示するには、Yomuの「ファイルを開く」から元のMarkdownを選び直してください。';
+        notice = '画像を表示するには、YONDEME.mdの「ファイルを開く」から元のMarkdownを選び直してください。';
       }
     } catch (error) {
       if (activeId === origin.id) notice = typeof error === 'string' ? error : 'フォルダの読み取りを許可できませんでした。';
@@ -1358,7 +1358,7 @@
 <div class:sidebar-open={sidebarOpen} class:desktop-sidebar-hidden={desktopSidebarHidden} class="app-shell">
   <aside id="file-sidebar" class="sidebar" aria-label="開いているファイル">
     <div class="sidebar-heading">
-      <strong>Yomu</strong>
+      <strong>YONDEME.md</strong>
       <span class="sidebar-count">{documents.length} files</span>
       <button class="sidebar-close" aria-label="ファイル一覧を閉じる" onclick={() => (sidebarOpen = false)}>×</button>
     </div>

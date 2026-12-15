@@ -41,11 +41,14 @@ const legacyWelcomeMarkdown = `# Yomu\n\nローカル文書を軽快に読むた
 // Keep the previous bundled example exact so edited Welcome tabs are never replaced.
 const welcome101Markdown = "# Yomuへようこそ\n\n**ファイルを開く**で端末上の文書を選ぶか、**新規作成**で空の下書きを作れます。\n\n| やりたいこと | 操作 |\n| --- | --- |\n| 文書を読む | **Preview** |\n| 原文を確認・編集する | **Source** |\n| 文書の中を探す | 虫眼鏡、または `Cmd/Ctrl + F` |\n| 表の幅や色を変える | 左ペインの歯車 |\n\n> [!NOTE]\n> 下書きは端末に残ります。元のファイルを書き換えるには、右上から明示的に**保存**してください。\n\n## Markdownを試す\n\n脚注番号にマウスを重ねるか、タップすると、その場で注を読めます。[^footnote]\n\n**Source** に切り替えると、注意枠や脚注、この Shell コードの書き方を確認できます。\n\n```bash\n# Shell と Python は標準で色分けされます\nprintf '%s\\n' 'Hello, Yomu!'\n```\n\n[数式・図などのサンプルを見る](https://github.com/masayakiudon/Yomu-MarkdownViewer/blob/main/docs/markdown-preview.md)\n\n[^footnote]: タッチ画面では、カードの外をタップすると閉じます。\n";
 
+// Preserve the exact pre-rename sample; never replace user-authored content.
+const preRenameWelcomeMarkdown = "# Yomuへようこそ\n\n**ファイルを開く**で端末上の文書を選ぶか、**新規作成**で空の下書きを作れます。\n\n| やりたいこと | 操作 |\n| --- | --- |\n| 文書を読む | **Preview** |\n| 原文を確認・編集する | **Source** |\n| 文書の中を探す | 虫眼鏡、または `Cmd/Ctrl + F` |\n| 表の幅や色を変える | 左ペインの歯車 |\n\n> [!NOTE]\n> 下書きは端末に残ります。元のファイルを書き換えるには、右上から明示的に**保存**してください。\n\n## Androidで相対画像を表示する\n\n画像の場所が `images/photo.png` のように文書からの相対パスで書かれている場合、**画像の読み取りを許可**を押します。Androidの画面でMarkdownが入っているフォルダを確認し、**このフォルダを使用**を選んでください。キャンセルしても本文は読めます。\n\n## Markdownを試す\n\n脚注番号にマウスを重ねるか、タップすると、その場で注を読めます。[^footnote]\n\n**Source** に切り替えると、注意枠や脚注、この Shell コードの書き方を確認できます。\n\n```bash\n# Shell と Python は標準で色分けされます\nprintf '%s\\n' 'Hello, Yomu!'\n```\n\n[数式・図などのサンプルを見る](https://github.com/masayakiudon/Yomu-MarkdownViewer/blob/main/docs/markdown-preview.md)\n\n[^footnote]: タッチ画面では、カードの外をタップすると閉じます。\n";
+
 export function refreshWelcomeTab(tab: TabSnapshot, currentMarkdown: string): TabSnapshot {
   if (tab.id !== 'document-1' || tab.name !== 'Welcome.md' || tab.target ||
       tab.newFile || tab.unsaved !== undefined) return tab;
   const original = tab.raw.replace(/\r\n/g, '\n');
-  if (original !== legacyWelcomeMarkdown && original !== welcome101Markdown) return tab;
+  if (original !== legacyWelcomeMarkdown && original !== welcome101Markdown && original !== preRenameWelcomeMarkdown) return tab;
   return { ...tab, raw: currentMarkdown };
 }
 
