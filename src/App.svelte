@@ -1358,7 +1358,13 @@
 <div class:sidebar-open={sidebarOpen} class:desktop-sidebar-hidden={desktopSidebarHidden} class="app-shell">
   <aside id="file-sidebar" class="sidebar" aria-label="開いているファイル">
     <div class="sidebar-heading">
-      <strong>YONDEME.md</strong>
+      <strong class="sidebar-brand">
+        <svg class="sidebar-brand-icon" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+          <rect width="64" height="64" rx="14" />
+          <path d="M29 12h4l-6 21h-4zm8 0h4l-6 21h-4zM23.714 16.5h20l-1.143 4h-20zm-2.285 8h20l-1.143 4h-20zM13 39h38v4.5H13zm0 9h29v4.5H13z" />
+        </svg>
+        <span>YONDEME<span class="sidebar-brand-extension">.md</span></span>
+      </strong>
       <span class="sidebar-count">{documents.length} files</span>
       <button class="sidebar-close" aria-label="ファイル一覧を閉じる" onclick={() => (sidebarOpen = false)}>×</button>
     </div>

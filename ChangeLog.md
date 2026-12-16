@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a distinct sidebar wordmark; use YONDEME for launcher labels and YONDEME.md in the app and documentation.
+
 - Rename the displayed product from Yomu to YONDEME.md without changing URLs, app identifiers, or existing installer identities.
 
 - Highlight JSON in Markdown code blocks and in standalone JSON Preview without changing the original formatting.
