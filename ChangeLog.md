@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep the app frame fixed while the file list and document panes scroll.
+
 - Add a distinct sidebar wordmark; use YONDEME for launcher labels and YONDEME.md in the app and documentation.
 
 - Rename the displayed product from Yomu to YONDEME.md without changing URLs, app identifiers, or existing installer identities.
