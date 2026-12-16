@@ -57,8 +57,8 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         CFBundleDisplayName: YONDEME
-        CFBundleShortVersionString: "1.2.2"
-        CFBundleVersion: "1.2.2"
+        CFBundleShortVersionString: "1.2.3"
+        CFBundleVersion: "1.2.3"
     entitlements:
       path: markdown-viewer_iOS/markdown-viewer_iOS.entitlements
     scheme:
