@@ -6,7 +6,8 @@ if (!/^[a-z0-9][a-z0-9-]{0,99}$/i.test(project)) throw Error('Invalid Pages repo
 const base = '/' + project + '/';
 const build = resolve('dist/pwa/pages');
 const stage = resolve('dist/pwa/publish');
-const version = JSON.parse(await readFile('package.json', 'utf8')).version;
+const version = process.env.VITE_YONDEME_WEB_VERSION || JSON.parse(await readFile('package.json', 'utf8')).version;
+if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error('Invalid Pages release version');
 const manifest = JSON.parse(await readFile(join(build, 'manifest.webmanifest'), 'utf8'));
 if (manifest.scope !== base || manifest.start_url !== base || manifest.id !== base) {
   throw Error('The Pages build has the wrong base. Rebuild before staging.');

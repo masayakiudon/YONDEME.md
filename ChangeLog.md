@@ -1,5 +1,9 @@
 # ChangeLog
 
+## 1.5.1 (Web / PWA)
+
+- Stop waiting for unresponsive browser translation APIs and show which stage failed. The Stop button also works while checking the model.
+
 ## 1.5.0
 
 - Show document properties and source counts from the toolbar or the file tab context menu.

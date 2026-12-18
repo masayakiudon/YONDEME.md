@@ -3,7 +3,7 @@
   import googleTranslationAttribution from './assets/google-translate-attribution.png';
   import { createTranslationPlan, applyTranslationPlan } from './document-translation';
   import { translateOffline, OfflineTranslationError } from './offline-translation';
-  import { version as appVersion } from '../package.json';
+  import { version as nativeVersion } from '../package.json';
   import welcomeMarkdown from './welcome.md?raw';
   import { invoke, isTauri } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
@@ -32,6 +32,8 @@
   import { decodeNativeUtf8, decodeUtf8, readUtf8, webDocumentTypes, type FilePickerWindow } from './web-files';
   import { confirmDraftName, nextDraftName } from './document-name';
   import { loadSession, refreshWelcomeTab, restoreTab, snapshotTab, writeSession, type PreviewEdit, type Session, type Target } from './session';
+
+  const appVersion = import.meta.env.MODE === 'pages' ? (import.meta.env.VITE_YONDEME_WEB_VERSION || nativeVersion) : nativeVersion;
 
   const documentExtensions = ['md', 'markdown', 'txt', 'json', 'csv', 'tsv'];
   const acceptedExtensions = documentExtensions.map((extension) => '.' + extension);

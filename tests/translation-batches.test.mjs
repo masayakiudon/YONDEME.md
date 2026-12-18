@@ -147,3 +147,59 @@ test('offline batches can cancel on WebViews without AbortSignal.throwIfAborted'
     () => { signal.aborted = true; }, signal), {name:'AbortError'});
   assert.equal(calls,1);
 });
+
+test('a browser that never reports model status times out or stops without blocking the next attempt', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const previous = globalThis.Translator;
+  let attempts = 0;
+  globalThis.Translator = {
+    availability: () => { attempts++; return new Promise(() => {}); },
+    create: () => { assert.fail('Do not start a model before checking availability'); },
+  };
+  try {
+    const controller = new AbortController();
+    const stopped = assert.rejects(translateOffline(['Hello'], () => {}, undefined, controller.signal), {name: 'AbortError'});
+    controller.abort();
+    await stopped;
+    const pending = assert.rejects(translateOffline(['Hello again'], () => {}), /\[W-STATUS\]/);
+    t.mock.timers.tick(10_000);
+    await pending;
+    assert.equal(attempts, 2);
+  } finally {
+    if (previous === undefined) delete globalThis.Translator;
+    else globalThis.Translator = previous;
+  }
+});
+
+test('real download progress extends the preparation deadline and a late translator closes after timeout', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const previous = globalThis.Translator;
+  const events = new EventTarget();
+  let finish, innerSignal, destroyed = 0;
+  globalThis.Translator = {
+    availability: async () => 'downloadable',
+    create: ({ monitor, signal }) => {
+      innerSignal = signal;
+      monitor(events);
+      return new Promise(resolve => { finish = resolve; });
+    },
+  };
+  try {
+    const pending = assert.rejects(translateOffline(['Hello'], () => {}), /\[W-MODEL\]/);
+    for (let i = 0; i < 8 && !finish; i++) await Promise.resolve();
+    assert.ok(finish);
+    t.mock.timers.tick(80_000);
+    events.dispatchEvent(Object.assign(new Event('downloadprogress'), { loaded: .5, total: 1 }));
+    t.mock.timers.tick(80_000);
+    assert.equal(innerSignal.aborted, false);
+    t.mock.timers.tick(10_000);
+    await pending;
+    assert.equal(innerSignal.aborted, true);
+    finish({destroy() { destroyed++; }});
+    await Promise.resolve();
+    assert.equal(destroyed, 1);
+  } finally {
+    if (previous === undefined) delete globalThis.Translator;
+    else globalThis.Translator = previous;
+  }
+});

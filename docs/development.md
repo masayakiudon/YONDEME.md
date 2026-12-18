@@ -44,6 +44,8 @@ npm run preview:pwa -- --host 0.0.0.0 --port 4173
 
 ## GitHub Pagesに公開する
 
+Web版だけのパッチを公開する場合は、ネイティブ版のバージョンは変更せず、ビルドと公開物ステージングの両方に `VITE_YONDEME_WEB_VERSION` を同じ値で渡します。1.5.1 の再現には `VITE_YONDEME_WEB_VERSION=1.5.1` を使います。
+
 1. `npm ci`、`npm test`、`npm run build:pages` を実行します。公開パスは既定で `/yomu-web/`、変更する場合は `YOMU_PAGES_REPOSITORY` を指定します。
 2. `node scripts/stage-pages.mjs` で `dist/pwa/publish/` を作り、内容を確認します。
 3. 生成した公開物だけを [公開専用リポジトリ](https://github.com/masayakiudon/yomu-web) の `main` / ルートに反映します。開発リポジトリの履歴や署名鍵は含めません。
