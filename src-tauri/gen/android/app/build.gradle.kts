@@ -39,8 +39,16 @@ android {
             }
         }
         getByName("release") {
+            // Directly distributed APKs should be smaller on download.
+            // AGP also sets the matching native-library extraction behavior.
+            packaging {
+                jniLibs.useLegacyPackaging = true
+            }
             optimization {
-               enable = true
+                // ML Kit 17.0.3 returns a null translation factory in a minified
+                // release build. Keep APK library compression, but leave R8 off
+                // until the translation initialization path can survive shrinking.
+                enable = false
             }
             proguardFiles(
                 *fileTree(".") {

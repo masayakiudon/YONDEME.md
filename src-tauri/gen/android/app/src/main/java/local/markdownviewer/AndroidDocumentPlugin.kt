@@ -28,6 +28,7 @@ import app.tauri.plugin.Plugin
 class DisplayNameArgs {
   lateinit var uri: String
   var remember: Boolean = false
+  var includeMetadata: Boolean = false
 }
 
 @InvokeArg
@@ -44,7 +45,7 @@ class ImageFolderArgs {
 
 @TauriPlugin
 class AndroidDocumentPlugin(private val activity: Activity) : Plugin(activity) {
-  private val translation = AndroidDocumentTranslation()
+  private val translation = AndroidDocumentTranslation(activity.applicationContext)
 
   @Command
   fun translateDocumentStatus(invoke: Invoke) = translation.status(invoke)
@@ -329,6 +330,19 @@ class AndroidDocumentPlugin(private val activity: Activity) : Plugin(activity) {
 
       val result = JSObject()
       result.put("name", name ?: "")
+      if (args.includeMetadata) {
+        fun readColumn(column: String): Long? = try {
+          activity.contentResolver.query(uri, arrayOf(column), null, null, null)?.use { cursor ->
+            val index = cursor.getColumnIndex(column)
+            if (cursor.moveToFirst() && index >= 0 && !cursor.isNull(index)) cursor.getLong(index) else null
+          }
+        } catch (_: Exception) {
+          // SAF providers can omit columns or reject unsupported projections.
+          null
+        }
+        readColumn(OpenableColumns.SIZE)?.takeIf { it >= 0 }?.let { result.put("size", it) }
+        readColumn(Document.COLUMN_LAST_MODIFIED)?.takeIf { it > 0 }?.let { result.put("modified", it) }
+      }
       val writable = activity.checkUriPermission(
         uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_WRITE_URI_PERMISSION
       ) == PackageManager.PERMISSION_GRANTED

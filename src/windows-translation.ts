@@ -1,3 +1,4 @@
+import { requireTranslationNotAborted, translateInBatches, type TranslationBatch } from './translation-batches';
 import { modelCacheName, modelFiles, modelFilesSize, modelURL } from './windows-translation-model';
 
 export async function getWindowsTranslationStatus(): Promise<'available' | 'downloadable' | 'unavailable'> {
@@ -12,7 +13,7 @@ async function prepareModel(signal?: AbortSignal, onDownloadProgress?: (percent:
   const cache = await caches.open(modelCacheName);
   let downloaded = 0;
   for (const [name, bytes, hash] of modelFiles) {
-    signal?.throwIfAborted();
+    requireTranslationNotAborted(signal);
     const url = modelURL(name);
     if (!await cache.match(url)) {
       onDownloadProgress?.(Math.floor(downloaded * 100 / modelFilesSize));
@@ -31,24 +32,34 @@ export async function translateWindowsBlocks(
   signal?: AbortSignal,
   onDownloadProgress?: (percent: number) => void,
   onTranslateProgress?: (done: number, total: number) => void,
+  onBatch?: TranslationBatch,
 ): Promise<string[]> {
-  await prepareModel(signal, onDownloadProgress);
-  signal?.throwIfAborted();
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./windows-translation-worker.ts', import.meta.url), { type: 'module' });
-    const close = () => {
-      worker.terminate();
-      signal?.removeEventListener('abort', abort);
-    };
-    const abort = () => { close(); reject(signal?.reason ?? new DOMException('Cancelled', 'AbortError')); };
-    signal?.addEventListener('abort', abort, { once: true });
-    worker.onmessage = ({ data }) => {
-      if ('done' in data) { onTranslateProgress?.(data.done, texts.length); return; }
-      close();
-      if ('texts' in data) resolve(data.texts);
-      else reject(new Error(data.error));
-    };
-    worker.onerror = () => { close(); reject(new Error('translation_model_runtime')); };
-    worker.postMessage(texts);
-  });
+  try { await prepareModel(signal, onDownloadProgress); }
+  catch {
+    requireTranslationNotAborted(signal);
+    throw new Error('translation_model_download');
+  }
+  requireTranslationNotAborted(signal);
+  const worker = new Worker(new URL('./windows-translation-worker.ts', import.meta.url), { type: 'module' });
+  try {
+    return await translateInBatches(texts, { parts: 8, characters: 3600, partCharacters: 900 }, (parts) =>
+      new Promise<string[]>((resolve, reject) => {
+        const abort = () => reject(signal?.reason ?? new DOMException('Cancelled', 'AbortError'));
+        const cleanup = () => signal?.removeEventListener('abort', abort);
+        signal?.addEventListener('abort', abort, { once: true });
+        worker.onmessage = ({ data }) => {
+          cleanup();
+          if (Array.isArray(data?.texts)) resolve(data.texts);
+          else reject(new Error('translation_model_runtime'));
+        };
+        worker.onerror = () => { cleanup(); reject(new Error('translation_model_runtime')); };
+        try { worker.postMessage(parts); }
+        catch (error) { cleanup(); reject(error); }
+      }), async (start, translated) => {
+      onTranslateProgress?.(start + translated.length, texts.length);
+      await onBatch?.(start, translated);
+    }, signal);
+  } finally {
+    worker.terminate();
+  }
 }

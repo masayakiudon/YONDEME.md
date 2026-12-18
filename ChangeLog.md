@@ -1,6 +1,20 @@
 # ChangeLog
 
-## Unreleased
+## 1.5.0
+
+- Show document properties and source counts from the toolbar or the file tab context menu.
+
+- Reload the open file by pulling down at the top of Preview on touch devices, without overwriting unsaved edits.
+- Make translation an opt-in experimental feature, disabled by default.
+
+- Work around the Android release optimizer preventing ML Kit translation from initializing. Keep native library compression enabled.
+
+- Compress bundled native libraries in the direct-download Android release APK.
+- Distinguish Android translation engine initialization failures from model download and translation failures.
+
+- Report Android translation setup, model, conversion, and response errors separately without including document text.
+
+- Translate long documents in engine-specific batches. Show translated sections as they finish, without requiring users to split their files.
 
 - Translate English Markdown and plain text to Japanese on-device, with a separate read-only Preview that never modifies the source.
 - Add compact SVG buttons for source copy and translation.

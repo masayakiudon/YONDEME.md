@@ -8,7 +8,7 @@
   import { invoke, isTauri } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { open, save } from '@tauri-apps/plugin-dialog';
-  import { readFile, writeTextFile } from '@tauri-apps/plugin-fs';
+  import { readFile, stat, writeTextFile } from '@tauri-apps/plugin-fs';
   import DOMPurify from 'dompurify';
   import { jumpToFootnote } from './markdown-markup';
   import { attachFootnotePreviews } from './footnote-preview';
@@ -26,6 +26,8 @@
   import { scrollFileName } from './file-name-scroll';
   import { keepTableWidths } from './table-layout';
   import { holdPreviewPosition, readPreviewPosition } from './preview-scroll';
+  import { pullRefresh, PULL_REFRESH_THRESHOLD } from './pull-refresh';
+  import { countSource, declaredProperties, formatPropertyDate, type FileMetadata } from './file-properties';
   import { createDraft, encodeDraft, isDirty, markSaved, type Draft } from './draft';
   import { decodeNativeUtf8, decodeUtf8, readUtf8, webDocumentTypes, type FilePickerWindow } from './web-files';
   import { confirmDraftName, nextDraftName } from './document-name';
@@ -57,9 +59,9 @@
     }
   }
 
-  type Document = { id: string; name: string; draft: Draft; target?: Target; newFile?: true };
-  type OpenedDocument = { name: string; raw: string; target?: Target };
-  type Modal = { kind: 'discard' | 'download' | 'rename' | 'translate'; id: string };
+  type Document = { id: string; name: string; draft: Draft; target?: Target; newFile?: true; fileSnapshot?: FileMetadata };
+  type OpenedDocument = { name: string; raw: string; target?: Target; fileSnapshot?: FileMetadata };
+  type Modal = { kind: 'discard' | 'download' | 'rename' | 'translate' | 'properties'; id: string };
   const previewFormats = [
     { id: 'plain', label: 'プレーンテキスト', available: true },
     { id: 'markdown', label: 'Markdown', available: false },
@@ -137,13 +139,26 @@
   let headingText: HeadingTrail | undefined;
   let headingOwner = '';
   const headingDepths = [1, 2, 3, 4, 5, 6];
+  let fileMenu: { id: string; x: number; y: number; anchor: HTMLButtonElement } | null = null;
+  let fileMenuScrimPressed = false;
+  let properties: {
+    name: string; location: string; locationLabel: string; format: string; bom: boolean;
+    stats: ReturnType<typeof countSource>; declared: ReturnType<typeof declaredProperties>;
+    unsaved: boolean; newFile: boolean; metadata: FileMetadata; loading: boolean;
+  } | null = null;
   let settingsOpen = false;
   let sidebarOpen = false;
   let desktopSidebarHidden = false;
   let compareViews = false;
   let workspaceWidth = 0;
   let notice = '';
-  type CachedTranslation = { id: string; source: string; text: string };
+  let translationEnabled = false;
+  let pullDistance = 0;
+  let refreshingId: string | null = null;
+  let reloadRequestId = '';
+  let reloadInput: HTMLInputElement;
+  type CachedTranslation = { id: string; source: string; text: string; replies: string[]; total: number };
+  let translationController: AbortController | undefined;
   let translations = new Map<string, CachedTranslation>();
   let translatedDocumentId = '';
   let translatingId = '';
@@ -205,7 +220,7 @@
   $: showPreview = comparing || visibleMode === 'preview';
   $: searchView = comparing ? 'preview' : visibleMode;
   $: cachedTranslation = active ? translations.get(active.id) : undefined;
-  $: translated = cachedTranslation && active?.id === translatedDocumentId &&
+  $: translated = translationEnabled && cachedTranslation && active?.id === translatedDocumentId &&
     active.draft.text === cachedTranslation.source ? cachedTranslation : undefined;
   $: preview = active && showPreview && kind !== 'plain'
     ? previewDocument(kind, translated?.text ?? active.draft.text, previewPermissions.table, syntaxDefinitions) : null;
@@ -269,6 +284,7 @@
       const storedPalette = localStorage.getItem('yomu-color-palette');
       if (storedPalette && palettes.some((palette) => palette.id === storedPalette)) selectedPaletteId = storedPalette;
       sourceWrap = localStorage.getItem('yomu-source-wrap') === 'true';
+      translationEnabled = localStorage.getItem('yomu-experimental-translation') === 'true';
       desktopSidebarHidden = localStorage.getItem('yomu-desktop-sidebar-hidden') === 'true';
       compareViews = localStorage.getItem('yomu-compare-views') === 'true';
       const storedTableMode = localStorage.getItem('yomu-table-mode');
@@ -400,7 +416,7 @@
     if (input == null) return;
     const files = Array.from(input);
     fileInput.value = '';
-    await loadDocuments(files.map(async (file) => ({ name: file.name, raw: await readUtf8(file) })));
+    await loadDocuments(files.map(async (file) => ({ name: file.name, raw: await readUtf8(file), fileSnapshot: browserMetadata(file) })));
   }
 
   async function openBrowserHandles(handles: FileSystemFileHandle[]) {
@@ -499,7 +515,7 @@
         if (!hasUnsaved(existing, previewEdit) && savingId !== existing.id) {
           const target = existing.target?.kind === 'native' && existing.target.writable ? existing.target : file.target;
           documents = documents.map((doc) => doc.id === existing?.id
-            ? { ...doc, name: file.name, draft: createDraft(file.raw), target }
+            ? { ...doc, name: file.name, draft: createDraft(file.raw), target, fileSnapshot: file.fileSnapshot }
             : doc);
         } else if (existing.target?.kind === 'native' && !existing.target.writable &&
           file.target?.kind === 'native' && file.target.writable) {
@@ -509,7 +525,7 @@
         activeId = existing.id;
         mode = previewEdit?.id === existing.id ? 'preview' : (hasUnsaved(existing) || documentKind(existing.name) === 'plain' ? 'source' : 'preview');
       } else {
-        const doc = { id: createDocumentId(), name: file.name, draft: createDraft(file.raw), target: file.target };
+        const doc = { id: createDocumentId(), name: file.name, draft: createDraft(file.raw), target: file.target, fileSnapshot: file.fileSnapshot };
         documents = [...documents, doc];
         activeId = doc.id;
         mode = documentKind(doc.name) === 'plain' ? 'source' : 'preview';
@@ -561,6 +577,7 @@
   }
 
   function editSource(id: string, text: string) {
+    if (translatingId === id && documents.find((doc) => doc.id === id)?.draft.text !== text) stopTranslation(id);
     if (savedDocumentId === id) savedDocumentId = '';
     documents = documents.map((doc) => doc.id === id && doc.draft.text !== text
       ? { ...doc, draft: { ...doc.draft, text } }
@@ -569,6 +586,103 @@
 
   async function readTarget(target: Target) {
     return target.kind === 'native' ? decodeUtf8(await readFile(target.path)) : readUtf8(await target.handle.getFile());
+  }
+
+  function setTranslationEnabled(enabled: boolean) {
+    translationEnabled = enabled;
+    if (!enabled) {
+      if (translatingId) stopTranslation(translatingId);
+      translatedDocumentId = '';
+      translations = new Map();
+      translationError = '';
+      if (modal?.kind === 'translate') modal = null;
+    }
+    try { localStorage.setItem('yomu-experimental-translation', String(enabled)); }
+    catch { notice = '翻訳の設定を端末に保持できませんでした。'; }
+  }
+
+  function readyToReload(doc: Document) {
+    if (doc.newFile) {
+      notice = '新規文書は保存してから更新できます。';
+      return false;
+    }
+    if (hasUnsaved(doc, previewEdit) || previewEdit?.id === doc.id || savingId === doc.id) {
+      notice = '編集中の文書は更新しません。変更を保存してからお試しください。';
+      return false;
+    }
+    return !refreshingId;
+  }
+
+  function requestDocumentReload() {
+    const snapshot = active;
+    if (!snapshot || !readyToReload(snapshot)) return;
+    reloadRequestId = '';
+    if (!snapshot.target) {
+      if (!isTauri() && !(snapshot.name === 'Welcome.md' && snapshot.draft.rawOnDisk === welcomeMarkdown)) {
+        // A standard browser picker returns a File snapshot, not a persistent
+        // handle. Only an explicit reselection can expose an external edit.
+        reloadRequestId = snapshot.id;
+        notice = 'このブラウザーで更新するには、元のファイルを選び直してください。';
+      } else {
+        notice = '読み直せる元ファイルがありません。';
+      }
+      return;
+    }
+    const target = snapshot.target;
+    void reloadCleanDocument(snapshot, () => readTarget(target));
+  }
+
+  function reloadFromPicker(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = '';
+    const snapshot = active;
+    if (!file || !snapshot || snapshot.id !== reloadRequestId || !readyToReload(snapshot)) return;
+    if (file.name !== snapshot.name) {
+      notice = '元のファイルと同じ名前のファイルを選んでください。';
+      return;
+    }
+    reloadRequestId = '';
+    void reloadCleanDocument(snapshot, () => readUtf8(file), browserMetadata(file));
+  }
+
+  async function reloadCleanDocument(snapshot: Document, read: () => Promise<string>, fileSnapshot?: FileMetadata) {
+    const id = snapshot.id;
+    refreshingId = id;
+    notice = '';
+    try {
+      const raw = await read();
+      const current = documents.find((doc) => doc.id === id);
+      // Re-check after I/O. Edits, a save, relinking or closing the tab while
+      // the picker or file provider is busy must not overwrite a newer draft.
+      if (current !== snapshot || hasUnsaved(snapshot, previewEdit) ||
+          previewEdit?.id === id || savingId === id) {
+        if (current && active?.id === id) notice = '編集中の内容を残すため、更新を取り消しました。';
+        return;
+      }
+      const changed = raw !== snapshot.draft.rawOnDisk;
+      if (changed) {
+        stopTranslation(id);
+        if (translatedDocumentId === id) translatedDocumentId = '';
+        if (translations.has(id)) {
+          const remaining = new Map(translations);
+          remaining.delete(id);
+          translations = remaining;
+        }
+        hoveredLink = '';
+        if (savedDocumentId === id) savedDocumentId = '';
+        documents = documents.map((doc) => doc.id === id ? { ...doc, draft: createDraft(raw), fileSnapshot } : doc);
+      } else if (fileSnapshot) {
+        documents = documents.map((doc) => doc.id === id ? { ...doc, fileSnapshot } : doc);
+      }
+      if (changed || fileSnapshot) flushSession();
+      // Relative images are re-read even if the Markdown itself is unchanged.
+      imageFolderRevision++;
+      if (active?.id === id) notice = changed ? '文書を更新しました。' : '文書はすでに最新です。';
+    } catch {
+      if (active?.id === id) notice = '元のファイルを読み直せませんでした。場所や読み取り権限を確認し、開き直してください。';
+    } finally {
+      if (refreshingId === id) refreshingId = null;
+    }
   }
 
   async function writeTarget(target: Target, raw: string) {
@@ -694,6 +808,124 @@
     }
   }
 
+  function browserMetadata(file: File): FileMetadata {
+    return { size: file.size, modified: file.lastModified };
+  }
+
+  async function fileMetadata(target: Target): Promise<FileMetadata> {
+    if (target.kind === 'browser') return browserMetadata(await target.handle.getFile());
+    if (target.path.startsWith('content://')) {
+      if (!androidTauri()) return {};
+      const info = await invoke<FileMetadata>('android_document_info', { uri: target.path, includeMetadata: true });
+      return { size: info?.size, modified: info?.modified };
+    }
+    // Use Tauri's existing file scope; don't add any directory or path grants.
+    const info = await stat(target.path.startsWith('file://') ? new URL(target.path) : target.path);
+    return { size: info.size, created: info.birthtime?.getTime(), modified: info.mtime?.getTime() };
+  }
+
+  async function showProperties(id: string) {
+    const doc = documents.find((tab) => tab.id === id);
+    if (!doc) return;
+    dismissFileMenu(true);
+    saveMenuOpen = false;
+    const target = doc.target;
+    const isNative = target?.kind === 'native';
+    const content = isNative && target.path.startsWith('content://');
+    const kind = documentKind(doc.name);
+    const request = {
+      name: doc.name,
+      location: doc.newFile ? '未保存（保存先なし）' : isNative ? nativeIdentity(target.path) : '取得できません',
+      locationLabel: content ? 'ファイルの場所（URI）' : 'ファイルパス',
+      format: ({ markdown: 'Markdown', csv: 'CSV', tsv: 'TSV', json: 'JSON', plain: 'プレーンテキスト', text: 'テキスト' })[kind],
+      bom: doc.draft.bom,
+      stats: countSource(doc.draft.text),
+      declared: kind === 'markdown' ? declaredProperties(doc.draft.text) : {},
+      unsaved: hasUnsaved(doc, previewEdit),
+      newFile: doc.newFile === true,
+      metadata: doc.fileSnapshot ?? {},
+      loading: !!target
+    };
+    properties = request;
+    modal = { kind: 'properties', id };
+    if (!target) return;
+    let metadata: FileMetadata = request.metadata;
+    try { metadata = await fileMetadata(target); } catch { /* Keep available fields and show the rest as unavailable. */ }
+    if (properties === request && modal?.kind === 'properties' && modal.id === id) {
+      properties = { ...request, metadata, loading: false };
+    }
+  }
+
+  async function openFileMenu(id: string, anchor: HTMLButtonElement, x: number, y: number, focus: boolean) {
+    fileMenuScrimPressed = false;
+    fileMenu = { id, anchor, x: Math.max(8, Math.min(x, innerWidth - 168)), y: Math.max(8, Math.min(y, innerHeight - 64)) };
+    const request = fileMenu;
+    if (focus) {
+      await tick();
+      if (request === fileMenu) document.querySelector<HTMLButtonElement>('.file-context-menu button')?.focus();
+    }
+  }
+
+  function dismissFileMenu(refocus = false) {
+    const old = fileMenu;
+    fileMenu = null;
+    if (refocus) old?.anchor.focus({ preventScroll: true });
+  }
+
+  function fileTabMenu(node: HTMLButtonElement, id: string) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let pointer: { id: number; x: number; y: number } | undefined;
+    let suppressClick = false;
+    const cancel = () => { clearTimeout(timer); pointer = undefined; };
+    const down = (event: PointerEvent) => {
+      cancel();
+      suppressClick = false;
+      if (event.pointerType !== 'touch' && event.pointerType !== 'pen' || !event.isPrimary || event.button !== 0) return;
+      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      const start = pointer;
+      timer = setTimeout(() => {
+        if (pointer !== start) return;
+        suppressClick = true;
+        void openFileMenu(id, node, start.x, start.y + 12, false);
+      }, 525);
+    };
+    const move = (event: PointerEvent) => {
+      if (pointer?.id === event.pointerId && Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > 9) cancel();
+    };
+    const context = (event: MouseEvent) => {
+      event.preventDefault();
+      if (suppressClick && fileMenu?.id === id) return;
+      const touch = !!pointer || (event as PointerEvent).pointerType === 'touch';
+      cancel();
+      suppressClick = true;
+      const bounds = node.getBoundingClientRect();
+      void openFileMenu(id, node, event.clientX || bounds.left, event.clientY || bounds.bottom, !touch);
+    };
+    const click = (event: MouseEvent) => {
+      if (suppressClick && event.detail !== 0) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+      suppressClick = false;
+    };
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return;
+      event.preventDefault();
+      const bounds = node.getBoundingClientRect();
+      void openFileMenu(id, node, bounds.left, bounds.bottom, true);
+    };
+    const listeners = new AbortController();
+    const options = { signal: listeners.signal };
+    node.addEventListener('pointerdown', down, options);
+    node.addEventListener('pointermove', move, options);
+    node.addEventListener('pointerup', cancel, options);
+    node.addEventListener('pointercancel', cancel, options);
+    node.addEventListener('contextmenu', context, options);
+    node.addEventListener('click', click, { ...options, capture: true });
+    node.addEventListener('keydown', key, options);
+    return { destroy() { cancel(); listeners.abort(); } };
+  }
+
   function showModal(dialog: HTMLDialogElement) {
     dialog.showModal();
     return { destroy: () => dialog.close() };
@@ -708,6 +940,12 @@
   }
 
   function keyboard(event: KeyboardEvent) {
+    if (event.key === 'Escape' && fileMenu) {
+      event.preventDefault();
+      dismissFileMenu(true);
+      return;
+    }
+    if (modal?.kind === 'properties') return;
     searchShortcut(event);
     if (event.defaultPrevented) return;
     if (event.key === 'Escape' && saveMenuOpen) saveMenuOpen = false;
@@ -832,13 +1070,13 @@
   }
 
   function translationButton() {
-    if (!active || translatingId || (kind !== 'markdown' && kind !== 'plain') || previewEdit?.id === active.id) return;
+    if (!translationEnabled || !active || (kind !== 'markdown' && kind !== 'plain') || previewEdit?.id === active.id) return;
     translationError = '';
     if (showPreview && translated) {
       void showTranslatedPreview(active.id, false);
     } else if (cachedTranslation?.source === active.draft.text) {
       void showTranslatedPreview(active.id, true);
-    } else {
+    } else if (!translatingId) {
       modal = { kind: 'translate', id: active.id };
     }
   }
@@ -865,8 +1103,14 @@
     requestAnimationFrame(restore);
   }
 
+  function stopTranslation(id: string) {
+    if (translatingId !== id || !translationController || translationController.signal.aborted) return;
+    translationProgress = '翻訳を停止しています…';
+    translationController.abort();
+  }
+
   async function executeTranslation(id: string) {
-    if (active?.id !== id || translatingId) return;
+    if (!translationEnabled || active?.id !== id || translatingId || (kind !== 'markdown' && kind !== 'plain')) return;
     const source = active.draft.text;
     const plan = createTranslationPlan(source, kind === 'plain' ? 'text' : 'markdown');
     translationError = '';
@@ -875,20 +1119,87 @@
       translationError = '翻訳できる英語の本文が見つかりませんでした。';
       return;
     }
+    const cached = translations.get(id);
+    const replies = cached?.source === source && cached.total === plan.texts.length ? cached.replies.slice() : [];
+    const resumeAt = replies.length;
+    if (resumeAt >= plan.texts.length) return;
+    const controller = new AbortController();
+    translationController = controller;
     translatingId = id;
     translationProgress = '翻訳モデルを確認中…';
+    let shown = resumeAt;
+    let lastRender = -Infinity;
+    const refreshDelay = Math.min(2600, 750 + source.length / 1000);
+    const stillCurrent = () => translationEnabled && documents.some((doc) => doc.id === id && doc.draft.text === source);
+
+    async function publish(force = false) {
+      if (!replies.length || !stillCurrent() || replies.length === shown) return;
+      if (!force && performance.now() - lastRender < refreshDelay) return;
+      const first = shown === 0;
+      const view = active?.id === id && showPreview && translatedDocumentId === id ? previewArticle : undefined;
+      const anchor = view && readDocumentPosition(view);
+      const generation = modeSwitch;
+      const offsets = Array.from(view?.querySelectorAll('.table-scroll') ?? [], (table) => table.scrollLeft);
+      const padded = plan.texts.map((_, index) => replies[index] ?? '');
+      const text = applyTranslationPlan(plan, padded);
+      const result = { id, source, text, replies: replies.slice(), total: plan.texts.length };
+      translations = new Map(translations).set(id, result);
+      shown = replies.length;
+      lastRender = performance.now();
+      if (first && active?.id === id) {
+        await showTranslatedPreview(id, true);
+      } else if (anchor && view) {
+        await tick();
+        if (active?.id === id && previewArticle === view && generation === modeSwitch && translatedDocumentId === id) {
+          restoreDocumentPosition(view, anchor);
+          view.querySelectorAll('.table-scroll').forEach((table, i) => { table.scrollLeft = offsets[i] ?? 0; });
+        }
+      }
+      // Give scrolling, cancel, and the progressive paint a chance to run
+      // even when the local engine answers quickly.
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+
     try {
-      const result = await translateOffline(plan.texts, (stage) => { translationProgress = stage; });
-      const text = applyTranslationPlan(plan, result);
-      if (!documents.some((doc) => doc.id === id && doc.draft.text === source)) return;
-      translations = new Map(translations).set(id, { id, source, text });
-      if (active?.id === id) await showTranslatedPreview(id, true);
+      if (resumeAt) await showTranslatedPreview(id, true);
+      const result = await translateOffline(
+        plan.texts.slice(resumeAt),
+        (stage) => { if (!controller.signal.aborted) translationProgress = stage; },
+        async (start, batch) => {
+          if (!stillCurrent()) {
+            controller.abort();
+            return;
+          }
+          if (controller.signal.aborted) return;
+          if (resumeAt + start !== replies.length) throw new Error('Out-of-order translation batch');
+          for (const answer of batch) replies.push(answer);
+          translationProgress = `英語から日本語に翻訳中…（${replies.length}/${plan.texts.length}）`;
+          await publish();
+        },
+        controller.signal,
+      );
+      if (!controller.signal.aborted && stillCurrent()) {
+        if (replies.length < plan.texts.length) {
+          // Support adapters that only return a final result; keep the same
+          // prefix and validate the overall length through applyTranslationPlan.
+          replies.length = resumeAt;
+          for (const answer of result) replies.push(answer);
+          if (replies.length !== plan.texts.length) throw new Error('Incomplete translation result');
+        }
+        await publish(true);
+      }
     } catch (error) {
-      if (active?.id === id) translationError = error instanceof OfflineTranslationError
-        ? error.message : '端末内で翻訳できませんでした。時間をおいてもう一度お試しください。';
+      if (active?.id === id && stillCurrent() && !controller.signal.aborted) translationError = error instanceof OfflineTranslationError
+        ? error.message : replies.length
+          ? '翻訳を続けられませんでした。訳せた部分は表示したままです。'
+          : '端末内で翻訳できませんでした。時間をおいてもう一度お試しください。';
     } finally {
-      translatingId = '';
-      translationProgress = '';
+      if (replies.length > shown && stillCurrent()) await publish(true);
+      if (translationController === controller) {
+        translationController = undefined;
+        translatingId = '';
+        translationProgress = '';
+      }
     }
   }
 
@@ -917,6 +1228,7 @@
   }
 
   function removeDocument(id: string) {
+    stopTranslation(id);
     hoveredLink = '';
     linkPositions.delete(id);
     browserLinkRoots.delete(id);
@@ -949,6 +1261,8 @@
   }
 
   function selectDocument(id: string) {
+    reloadRequestId = '';
+    pullDistance = 0;
     hoveredLink = '';
     translationError = '';
     activeId = id;
@@ -1443,7 +1757,7 @@
   }
 </script>
 
-<svelte:window onbeforeunload={leavePage} onkeydown={keyboard} />
+<svelte:window onbeforeunload={leavePage} onkeydown={keyboard} onresize={() => dismissFileMenu()} />
 
 <svelte:head><meta name="description" content="ローカル文書向け Markdown ビューア PoC" /></svelte:head>
 
@@ -1522,6 +1836,12 @@
             {/if}
             {#if syntaxNotice}<small role="status" class="syntax-notice">{syntaxNotice}</small>{/if}
           </fieldset>
+          <fieldset class="heading-settings experimental-settings">
+            <legend>試験的な機能</legend>
+            <label><input type="checkbox" checked={translationEnabled}
+              onchange={(event) => setTranslationEnabled(event.currentTarget.checked)} />翻訳機能を有効化する</label>
+            <small>端末内で英語を日本語に訳します。訳文には誤りが含まれることがあります。</small>
+          </fieldset>
           <fieldset class="preview-settings">
             <legend>プレビューで編集を許可する形式</legend>
             {#each previewFormats as option}
@@ -1541,7 +1861,7 @@
     <nav class="file-list">
       {#each documents as doc (doc.id)}
         <div class:active={doc.id === activeId} class="file-row">
-          <button class="file-name" aria-label={hasUnsaved(doc, previewEdit) ? '未保存: ' + doc.name : doc.name}
+          <button class="file-name" use:fileTabMenu={doc.id} aria-haspopup="true" aria-expanded={fileMenu?.id === doc.id} aria-label={hasUnsaved(doc, previewEdit) ? '未保存: ' + doc.name : doc.name}
             onclick={() => selectDocument(doc.id)}>
             {#if hasUnsaved(doc, previewEdit)}<span class="dirty-dot" aria-hidden="true">●</span>{/if}
             <span class="file-name-window" use:scrollFileName={doc.id === activeId ? doc.name : null}><span class="file-name-text">{doc.name}</span></span>
@@ -1578,6 +1898,11 @@
       </div>
       {#if active}
         <div class="save-control">
+          <button type="button" class="toolbar-icon properties-toggle" aria-label="プロパティ" title="ファイルのプロパティ" onclick={() => active && showProperties(active.id)}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>
+            </svg>
+          </button>
           <button class="save-toggle" type="button" aria-label="保存メニュー" title="保存メニュー"
             aria-expanded={saveMenuOpen} disabled={savingId !== null} onclick={() => (saveMenuOpen = !saveMenuOpen)}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
@@ -1602,15 +1927,17 @@
             <rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h1"/>
           </svg>
         </button>
+        {#if translationEnabled}
         <button type="button" class="toolbar-icon translation-toggle" aria-pressed={showPreview && !!translated} aria-label={showPreview && translated ? '原文のプレビューに戻る' : '文書を日本語に翻訳'}
           title={showPreview && translated ? '原文のプレビューに戻る' : '文書を日本語に翻訳'}
-          disabled={!active || (kind !== 'markdown' && kind !== 'plain') || !!translatingId || previewEdit?.id === active.id} onclick={translationButton}>
+          disabled={!active || (kind !== 'markdown' && kind !== 'plain') || (!!translatingId && cachedTranslation?.source !== active.draft.text) || previewEdit?.id === active.id} onclick={translationButton}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path class:current-language={!(showPreview && translated)} d="m2.5 12 3.4-8 3.4 8m-5.6-2.7h4.4"/>
             <path class:current-language={showPreview && !!translated} d="M15.7 11.5h.1m-4.2 2.3h9.2m-2.2.2c-.7 3.4-3 5.7-6.7 7.3m1.7-5.7c1.6 2.7 3.7 4.3 7 5.7"/>
             <path d="M12 5h7m-2.6-2.4L19 5l-2.6 2.4M10 18H4m2.4-2.4L4 18l2.4 2.4"/>
           </svg>
         </button>
+        {/if}
         {#if comparing}
           <button type="button" class="compare-toggle" title="左右表示を終了" aria-label="左右表示を終了"
             onclick={() => setCompareViews(false)}>左右表示を終了</button>
@@ -1641,9 +1968,20 @@
     {/if}
     {#if storageFailed}<p class="notice" role="status">下書きを端末に保持できません。アプリを閉じる前に必要な内容を保存してください。</p>{/if}
     {#if notice}<p class="notice" role="status">{notice}</p>{/if}
-    {#if translationProgress && translatingId === active?.id}
-      <p class="notice" role="status">{translationProgress}</p>
-    {:else if translationError}
+    {#if reloadRequestId && reloadRequestId === active?.id}
+      <div class="reload-file-action">
+        <button type="button" class="open-button" onclick={() => reloadInput.click()}>元のファイルを選び直す</button>
+        <button type="button" class="open-button" onclick={() => { reloadRequestId = ''; notice = ''; }}>キャンセル</button>
+      </div>
+    {/if}
+    <input bind:this={reloadInput} type="file" accept={acceptedExtensions.join(',')} hidden
+      onchange={(event) => reloadFromPicker(event.currentTarget)} />
+    {#if translationEnabled && translationProgress && translatingId === active?.id}
+      <div class="notice translation-progress">
+        <span role="status">{translationProgress}</span>
+        <button type="button" disabled={translationProgress === '翻訳を停止しています…'} onclick={() => stopTranslation(translatingId)}>停止</button>
+      </div>
+    {:else if translationEnabled && translationError}
       <p class="notice" role="status">{translationError}</p>
     {/if}
     {#if active}
@@ -1663,14 +2001,24 @@
         <div class="preview-pane">
         {#if comparing}<div class="pane-label" aria-hidden="true">Preview</div>{/if}
         {#if translated}
-          <div class="translation-status" role="status">
-            日本語訳・端末内
+          <div class="translation-status">
+            <span>{translated.replies.length === translated.total ? '日本語訳・端末内' : '日本語訳・未翻訳の箇所は原文で表示'}</span>
+            {#if translated.replies.length < translated.total && !translatingId}
+              <button type="button" onclick={() => executeTranslation(active.id)}>残りを翻訳</button>
+            {/if}
             {#if androidTauri()}
               <img src={googleTranslationAttribution} width="160" height="23" alt="Powered by Google Translate" />
             {/if}
           </div>
         {/if}
         <div class="preview-shell">
+        {#if pullDistance > 0 || refreshingId === active.id}
+          <div class="pull-refresh-marker" class:pull-ready={pullDistance >= PULL_REFRESH_THRESHOLD}
+            style:transform={'translate(-50%, ' + Math.min(32, pullDistance * 0.35) + 'px)'} aria-hidden="true">
+            <span>{refreshingId === active.id ? '◌' : '↓'}</span>
+            {refreshingId === active.id ? '更新中…' : pullDistance >= PULL_REFRESH_THRESHOLD ? '離して更新' : '引っぱって更新'}
+          </div>
+        {/if}
         {#if kind === 'markdown' && headingTrailEnabled && headingOwner === active.id && headingText}
           <div class="preview-heading-trail" aria-label="現在の見出し"
             title={headingText.parents ? headingText.parents + ' › ' + headingText.current : headingText.current}>
@@ -1682,6 +2030,8 @@
         {/if}
         <article bind:this={previewArticle} class:heading-trail-enabled={kind === 'markdown' && headingTrailEnabled}
           class:tables-fit={tableMode === 'fit'} class="document-view markdown-body"
+          use:pullRefresh={{ enabled: sessionReady && !sidebarOpen && !settingsOpen && !modal && !refreshingId &&
+            previewEdit?.id !== active.id, onPull: (distance) => { pullDistance = distance; }, onRefresh: requestDocumentReload }}
           use:keepTableWidths={{ rendered, tableMode }} use:previewActions={rendered}
           use:previewExtensions={{ owner: active.id, rendered, markdown: kind === 'markdown' }}
           use:previewLocalImages={{ owner: active.id, name: active.name, target: active.target, html: rendered, revision: imageFolderRevision }}
@@ -1729,10 +2079,35 @@
   </main>
 </div>
 
+{#if fileMenu}
+  <button type="button" class="file-context-scrim" tabindex="-1" aria-label="ファイルメニューを閉じる" onpointerdown={() => (fileMenuScrimPressed = true)}
+    onpointercancel={() => (fileMenuScrimPressed = false)} onclick={(event) => { if (fileMenuScrimPressed || event.detail === 0) dismissFileMenu(true); }}></button>
+  <div class="file-context-menu" role="menu" aria-label="ファイル操作" style:left={fileMenu.x + 'px'} style:top={fileMenu.y + 'px'}>
+    <button type="button" role="menuitem" onclick={() => fileMenu && showProperties(fileMenu.id)}>プロパティ</button>
+  </div>
+{/if}
+
 {#if modal}
   <dialog class="document-dialog" use:showModal aria-labelledby="document-dialog-title"
     oncancel={(event) => { event.preventDefault(); modal = null; }}>
-    {#if modal.kind === 'discard'}
+    {#if modal.kind === 'properties' && properties}
+      <h2 id="document-dialog-title">ファイルのプロパティ</h2>
+      <p class="properties-name">{properties.name}</p>
+      <dl class="properties-fields" aria-busy={properties.loading}>
+        <dt>形式</dt><dd>{properties.format}</dd>
+        <dt>{properties.locationLabel}</dt><dd>{properties.location}</dd>
+        <dt>文字コード</dt><dd>UTF-8{properties.bom ? '（BOMあり）' : ''}</dd>
+        <dt>ファイルサイズ</dt><dd>{properties.newFile ? '未保存' : properties.metadata.size == null ? (properties.loading ? '取得中…' : '取得できません') : properties.metadata.size.toLocaleString('ja-JP') + ' バイト'}</dd>
+        <dt>作成日時</dt><dd>{properties.loading ? '取得中…' : formatPropertyDate(properties.metadata.created)}</dd>
+        <dt>更新日時</dt><dd>{properties.loading ? '取得中…' : formatPropertyDate(properties.metadata.modified)}</dd>
+        <dt>作成者</dt><dd>{properties.declared.author ?? '記載なし'}</dd>
+        <dt>作成アプリ</dt><dd>{properties.declared.application ?? '記載なし'}</dd>
+        <dt>総行数</dt><dd>{properties.stats.lines.toLocaleString('ja-JP')} 行</dd>
+        <dt>総文字数</dt><dd>{properties.stats.characters.toLocaleString('ja-JP')} 文字</dd>
+      </dl>
+      <p class="properties-caption">行数・文字数は現在の原文から集計します。文字数に改行・BOMは含みません。{properties.unsaved ? ' 保存前の編集はファイルサイズや日時に反映されません。' : ''}</p>
+      <div class="dialog-actions"><button type="button" onclick={() => (modal = null)}>閉じる</button></div>
+    {:else if modal.kind === 'discard'}
       <h2 id="document-dialog-title">未保存の変更があります</h2>
       <p>変更を破棄して、このファイルを閉じますか？</p>
       <div class="dialog-actions">

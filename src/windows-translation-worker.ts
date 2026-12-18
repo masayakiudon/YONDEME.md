@@ -1,10 +1,10 @@
+import { translateWithinQuota } from './translation-batches';
 import { modelCacheName, modelFiles, modelId, modelURL, revision } from './windows-translation-model';
 import transformersURL from '../node_modules/@huggingface/transformers/dist/transformers.min.js?url';
 import onnxModuleURL from '../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.mjs?url';
 import onnxBinaryURL from '../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.wasm?url';
 
-self.onmessage = async ({ data: texts }: MessageEvent<string[]>) => {
-  try {
+function prepareTranslator() { return (async () => {
     const { env, pipeline } = await import(/* @vite-ignore */ transformersURL) as typeof import('@huggingface/transformers');
     env.allowRemoteModels = false;
     env.allowLocalModels = true;
@@ -25,25 +25,31 @@ self.onmessage = async ({ data: texts }: MessageEvent<string[]>) => {
     if (!wasm) throw new Error('translation_model_runtime');
     wasm.numThreads = 1;
     wasm.wasmPaths = { mjs: onnxModule, wasm: onnxBinary };
-    const translator = await pipeline('translation', modelId, { revision, device: 'wasm', dtype: 'q8', local_files_only: true });
+    return pipeline('translation', modelId, { revision, device: 'wasm', dtype: 'q8', local_files_only: true });
+})(); }
+
+let loading: ReturnType<typeof prepareTranslator> | undefined;
+self.onmessage = async ({ data: texts }: MessageEvent<string[]>) => {
+  try {
+    const translator = await (loading ??= prepareTranslator());
     const result: string[] = [];
-    // Marian is a sentence translation model. Reflow large prose blocks into sentence-sized
-    // requests and enforce input/output token ceilings rather than silently truncating text.
-    const sentences = new Intl.Segmenter('en', { granularity: 'sentence' });
+    // Marian performs best on sentences. Some sentences still exceed its
+    // context, so split those again using the actual tokenizer.
+    const sentences = typeof Intl.Segmenter === 'function'
+      ? new Intl.Segmenter('en', { granularity: 'sentence' }) : undefined;
     for (const text of texts) {
       const translated: string[] = [];
-      for (const { segment } of sentences.segment(text)) {
-        if (translator.tokenizer.encode(segment).length > 450) throw new Error('translation_input_too_long');
-        const value = (await translator(segment, { num_beams: 1, max_new_tokens: 511 }))[0]?.translation_text;
-        if (!value || !value.trim()) throw new Error('translation_model_runtime');
-        translated.push(value.trim());
+      for (const { segment } of sentences?.segment(text) ?? [{ segment: text }]) {
+        translated.push(await translateWithinQuota(segment, async (input) => {
+          const value = (await translator(input, { num_beams: 1, max_new_tokens: 511 }))[0]?.translation_text;
+          if (!value || !value.trim()) throw new Error('translation_model_runtime');
+          return value;
+        }, (input) => translator.tokenizer.encode(input).length <= 300, () => false));
       }
       result.push(translated.join(''));
-      self.postMessage({ done: result.length });
     }
     self.postMessage({ texts: result });
-  } catch (error) {
-    self.postMessage({ error: error instanceof Error && error.message === 'translation_input_too_long'
-      ? error.message : 'translation_model_runtime' });
+  } catch {
+    self.postMessage({ error: 'translation_model_runtime' });
   }
 };

@@ -1,9 +1,13 @@
 package local.markdownviewer
 
-import app.tauri.annotation.InvokeArg
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
+import com.google.mlkit.common.MlKit
+import com.google.mlkit.common.MlKitException
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.common.model.RemoteModelManager
 import com.google.mlkit.nl.translate.TranslateLanguage
@@ -11,15 +15,16 @@ import com.google.mlkit.nl.translate.TranslateRemoteModel
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.Translator
 import com.google.mlkit.nl.translate.TranslatorOptions
-import java.util.concurrent.atomic.AtomicBoolean
 
-@InvokeArg
-class TranslateDocumentArgs {
-  var texts: List<String> = emptyList()
-}
-
-internal class AndroidDocumentTranslation {
-  private val running = AtomicBoolean(false)
+internal class AndroidDocumentTranslation(private val applicationContext: Context) {
+  // All cache and in-flight state lives on the main looper, including ML Kit
+  // Task listeners (which use the main thread by default).
+  private val main = Handler(Looper.getMainLooper())
+  private var running = false
+  private var cached: Translator? = null
+  private val expireClient = Runnable {
+    if (!running) closeClient()
+  }
   private val targetModel = TranslateRemoteModel.Builder(TranslateLanguage.JAPANESE).build()
 
   fun status(invoke: Invoke) {
@@ -28,53 +33,78 @@ internal class AndroidDocumentTranslation {
         if (result.isSuccessful) {
           invoke.resolve(JSObject().put("status", if (result.result == true) "available" else "downloadable"))
         } else {
-          invoke.reject("翻訳モデルの状態を確認できませんでした。")
+          reject(invoke, "STATUS", result.exception)
         }
       }
     } catch (ignored: Exception) {
-      invoke.reject("翻訳モデルの状態を確認できませんでした。")
+      reject(invoke, "STATUS", ignored)
     }
   }
 
   fun translate(invoke: Invoke) {
     val texts = try {
-      invoke.parseArgs(TranslateDocumentArgs::class.java).texts
+      val input = requireNotNull(invoke.getArgs().optJSONArray("texts"))
+      require(input.length() <= 4096)
+      List(input.length()) { index -> requireNotNull(input.opt(index) as? String) }
     } catch (ignored: Exception) {
-      invoke.reject("翻訳する文章を読み取れませんでした。")
+      reject(invoke, "ARGS")
       return
     }
     if (texts.size > 4096 || texts.sumOf { it.length.toLong() } > 1_000_000L) {
-      invoke.reject("一度に翻訳できる文書の長さを超えています。")
+      reject(invoke, "ARGS")
       return
     }
     if (texts.all(String::isBlank)) {
       resolve(invoke, texts)
       return
     }
-    if (!running.compareAndSet(false, true)) {
-      invoke.reject("別の翻訳を実行中です。")
+    if (!main.post { translateBatch(invoke, texts) }) reject(invoke, "INIT_POST")
+  }
+
+  private fun translateBatch(invoke: Invoke, texts: List<String>) {
+    if (running) {
+      reject(invoke, "BUSY")
       return
     }
-    var translator: Translator? = null
+    main.removeCallbacks(expireClient)
+    running = true
+    val warmClient = cached
+    if (warmClient != null) {
+      translateNext(invoke, warmClient, texts, ArrayList(texts.size))
+      return
+    }
     try {
-      val client = Translation.getClient(TranslatorOptions.Builder()
+      val options = TranslatorOptions.Builder()
         .setSourceLanguage(TranslateLanguage.ENGLISH)
         .setTargetLanguage(TranslateLanguage.JAPANESE)
-        .build())
-      translator = client
-      RemoteModelManager.getInstance().isModelDownloaded(targetModel).addOnCompleteListener { ready ->
-        when {
-          !ready.isSuccessful -> {
-            close(client)
-            invoke.reject("翻訳モデルの状態を確認できませんでした。")
-          }
-          ready.result == true -> translateNext(invoke, client, texts, ArrayList(texts.size))
-          else -> downloadAndTranslate(invoke, client, texts)
-        }
+        .build()
+      val client = try {
+        Translation.getClient(options)
+      } catch (failure: IllegalStateException) {
+        // Apps normally initialize through MlKitInitProvider. Retry once using
+        // the public initializer only if this process has no initialized context.
+        if (failure.message != "MlKitContext has not been initialized") throw failure
+        // The Rust mobile bridge may send an Invoke without an Activity.
+        // Use the process context supplied by the plugin, not that optional reference.
+        MlKit.initialize(applicationContext)
+        Translation.getClient(options)
       }
+      cached = client
+      downloadAndTranslate(invoke, client, texts)
     } catch (ignored: Exception) {
-      close(translator)
-      invoke.reject("端末内翻訳を開始できませんでした。")
+      closeClient()
+      val stage = when (ignored) {
+        is IllegalStateException -> "INIT_STATE"
+        is IllegalArgumentException -> "INIT_ARGUMENT"
+        is NullPointerException -> "INIT_NULL"
+        is SecurityException -> "INIT_SECURITY"
+        is MlKitException -> "INIT"
+        else -> "INIT_OTHER"
+      }
+      reject(invoke, stage, ignored)
+    } catch (failure: LinkageError) {
+      closeClient()
+      reject(invoke, "INIT_LINK")
     }
   }
 
@@ -85,13 +115,13 @@ internal class AndroidDocumentTranslation {
         if (result.isSuccessful) {
           translateNext(invoke, client, texts, ArrayList(texts.size))
         } else {
-          close(client)
-          invoke.reject("翻訳モデルを取得できませんでした。初回はインターネット接続が必要です。")
+          closeClient()
+          reject(invoke, "PREPARE", result.exception)
         }
       }
     } catch (ignored: Exception) {
-      close(client)
-      invoke.reject("翻訳モデルを取得できませんでした。空き容量や接続を確認してください。")
+      closeClient()
+      reject(invoke, "PREPARE", ignored)
     }
   }
 
@@ -100,35 +130,55 @@ internal class AndroidDocumentTranslation {
       output.add(texts[output.size])
     }
     if (output.size == texts.size) {
-      close(client)
+      running = false
+      main.postDelayed(expireClient, 15_000L)
       resolve(invoke, output)
       return
     }
     try {
       client.translate(texts[output.size]).addOnCompleteListener { result ->
         if (result.isSuccessful) {
-          output.add(result.result)
+          val translated = result.result
+          if (translated == null) {
+            closeClient()
+            reject(invoke, "RESPONSE")
+            return@addOnCompleteListener
+          }
+          output.add(translated)
           translateNext(invoke, client, texts, output)
         } else {
-          close(client)
-          invoke.reject("端末内で文章を翻訳できませんでした。")
+          closeClient()
+          reject(invoke, "INFER", result.exception)
         }
       }
     } catch (ignored: Exception) {
-      close(client)
-      invoke.reject("端末内で文章を翻訳できませんでした。")
+      closeClient()
+      reject(invoke, "INFER", ignored)
     }
   }
 
-  private fun close(translator: Translator?) {
-    try {
-      translator?.close()
-    } finally {
-      running.set(false)
-    }
+  private fun closeClient() {
+    val client = cached
+    cached = null
+    running = false
+    main.removeCallbacks(expireClient)
+    runCatching { client?.close() }
   }
 
   private fun resolve(invoke: Invoke, texts: List<String>) {
-    invoke.resolve(JSObject().put("texts", JSArray.from(texts.toTypedArray())))
+    val reply = try {
+      JSObject().put("texts", JSArray.from(texts.toTypedArray()))
+    } catch (ignored: Exception) {
+      reject(invoke, "RESPONSE")
+      return
+    }
+    invoke.resolve(reply)
+  }
+
+  private fun reject(invoke: Invoke, stage: String, failure: Exception? = null) {
+    val code = "ANDROID_TRANSLATION_$stage"
+    val detail = (failure as? MlKitException)?.errorCode
+    // Use one token so Tauri does not insert a second, less specific code ahead of it.
+    invoke.reject(if (detail != null) "$code:$detail" else code)
   }
 }
