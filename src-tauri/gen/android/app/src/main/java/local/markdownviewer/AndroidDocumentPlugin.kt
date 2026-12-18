@@ -44,6 +44,14 @@ class ImageFolderArgs {
 
 @TauriPlugin
 class AndroidDocumentPlugin(private val activity: Activity) : Plugin(activity) {
+  private val translation = AndroidDocumentTranslation()
+
+  @Command
+  fun translateDocumentStatus(invoke: Invoke) = translation.status(invoke)
+
+  @Command
+  fun translateDocumentBlocks(invoke: Invoke) = translation.translate(invoke)
+
   private val resolver get() = activity.contentResolver
   private val imageGrants get() = activity.getSharedPreferences("preview-image-folders", Activity.MODE_PRIVATE)
   private val folderMime = Document.MIME_TYPE_DIR

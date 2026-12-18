@@ -1,0 +1,10 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "build": { "beforeDevCommand": "npm run dev:windows", "beforeBuildCommand": "npm run build:windows", "frontendDist": "../dist/windows/web" },
+  "bundle": { "resources": ["windows/translation-licenses"] },
+  "app": {
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://huggingface.co https://us.aws.cdn.hf.co https://cas-bridge.xethub.hf.co"
+    }
+  }
+}

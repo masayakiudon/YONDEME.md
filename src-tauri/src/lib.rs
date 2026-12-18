@@ -1,4 +1,6 @@
 mod document_links;
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+mod apple_translation;
 
 use std::sync::Mutex;
 
@@ -165,6 +167,50 @@ fn android_document_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     tauri::plugin::Builder::new("android-document").build()
 }
 
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn translate_document_status(
+    plugin: State<'_, AndroidDocumentPlugin>,
+) -> Result<serde_json::Value, String> {
+    plugin.0.run_mobile_plugin_async("translateDocumentStatus", serde_json::json!({}))
+        .await.map_err(|error| error.to_string())
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[tauri::command]
+async fn translate_document_status() -> serde_json::Value {
+    serde_json::json!({ "status": apple_translation::status().await })
+}
+
+#[cfg(not(any(target_os = "android", target_os = "macos", target_os = "ios")))]
+#[tauri::command]
+fn translate_document_status() -> serde_json::Value {
+    serde_json::json!({ "status": "unavailable" })
+}
+
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn translate_document_blocks(
+    plugin: State<'_, AndroidDocumentPlugin>,
+    texts: Vec<String>,
+) -> Result<serde_json::Value, String> {
+    plugin.0.run_mobile_plugin_async("translateDocumentBlocks", serde_json::json!({ "texts": texts }))
+        .await.map_err(|error| error.to_string())
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[tauri::command]
+async fn translate_document_blocks(texts: Vec<String>) -> Result<serde_json::Value, String> {
+    let texts = apple_translation::translate(texts).await?;
+    Ok(serde_json::json!({ "texts": texts }))
+}
+
+#[cfg(not(any(target_os = "android", target_os = "macos", target_os = "ios")))]
+#[tauri::command]
+fn translate_document_blocks() -> Result<serde_json::Value, String> {
+    Err("unsupported".into())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -174,7 +220,7 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
         .plugin(android_document_plugin())
-        .invoke_handler(tauri::generate_handler![opened_files, android_open_documents, android_read_syntax, android_document_info, android_relative_image, document_links::read_linked_document, document_links::read_linked_image, document_links::open_preview_url])
+        .invoke_handler(tauri::generate_handler![translate_document_status, translate_document_blocks, opened_files, android_open_documents, android_read_syntax, android_document_info, android_relative_image, document_links::read_linked_document, document_links::read_linked_image, document_links::open_preview_url])
         .build(tauri::generate_context!())
         .expect("error while building Tauri application")
         .run(|app, event| {

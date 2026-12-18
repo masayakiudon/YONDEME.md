@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Translate English Markdown and plain text to Japanese on-device, with a separate read-only Preview that never modifies the source.
+- Add compact SVG buttons for source copy and translation.
+
 - Keep the app frame fixed while the file list and document panes scroll.
 
 - Add a distinct sidebar wordmark; use YONDEME for launcher labels and YONDEME.md in the app and documentation.

@@ -1,0 +1,10 @@
+Offline translation model (downloaded separately; not included in the installer)
+
+Helsinki-NLP/opus-tatoeba-en-ja
+https://huggingface.co/Helsinki-NLP/opus-tatoeba-en-ja
+Apache License 2.0
+
+The quantized ONNX conversion used here:
+Kadonox/opus-tatoeba-en-ja-onnx
+https://huggingface.co/Kadonox/opus-tatoeba-en-ja-onnx/tree/225fd3c2970d899c05b4ddde2fdeda2ffdc8a69e
+Apache License 2.0

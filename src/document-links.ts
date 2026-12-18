@@ -48,7 +48,7 @@ export function nativeLinkPath(base: string, parts: string[]) {
   return baseParts.join(separator);
 }
 
-export function headingForFragment(root: HTMLElement, fragment: string) {
+export function headingForFragment(root: ParentNode, fragment: string) {
   const used = new Set<string>();
   for (const heading of root.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6')) {
     const base = (heading.textContent ?? '').trim().toLowerCase()

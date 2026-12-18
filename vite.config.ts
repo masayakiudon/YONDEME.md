@@ -13,7 +13,7 @@ export default defineConfig(({ mode }) => {
     ? 'dist/pwa/root'
     : mode === 'pages'
       ? 'dist/pwa/pages'
-      : 'dist/web';
+      : mode === 'windows' ? 'dist/windows/web' : 'dist/web';
 
   return {
     base,
@@ -56,7 +56,7 @@ export default defineConfig(({ mode }) => {
       outDir,
       // Native CSP allows bundled fonts but not data: font URLs.
       assetsInlineLimit: (path) => /\.(?:woff2?|ttf)$/i.test(path) ? false : undefined,
-      ...(mode === 'pages' ? { license: { fileName: 'THIRD-PARTY-LICENSES.md' } } : {})
+      ...((mode === 'pages' || mode === 'windows') ? { license: { fileName: 'THIRD-PARTY-LICENSES.md' } } : {})
     },
     clearScreen: false,
     server: { port: 1420, strictPort: true }

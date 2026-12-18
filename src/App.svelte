@@ -1,5 +1,8 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import googleTranslationAttribution from './assets/google-translate-attribution.png';
+  import { createTranslationPlan, applyTranslationPlan } from './document-translation';
+  import { translateOffline, OfflineTranslationError } from './offline-translation';
   import { version as appVersion } from '../package.json';
   import welcomeMarkdown from './welcome.md?raw';
   import { invoke, isTauri } from '@tauri-apps/api/core';
@@ -56,7 +59,7 @@
 
   type Document = { id: string; name: string; draft: Draft; target?: Target; newFile?: true };
   type OpenedDocument = { name: string; raw: string; target?: Target };
-  type Modal = { kind: 'discard' | 'download' | 'rename'; id: string };
+  type Modal = { kind: 'discard' | 'download' | 'rename' | 'translate'; id: string };
   const previewFormats = [
     { id: 'plain', label: 'プレーンテキスト', available: true },
     { id: 'markdown', label: 'Markdown', available: false },
@@ -140,6 +143,12 @@
   let compareViews = false;
   let workspaceWidth = 0;
   let notice = '';
+  type CachedTranslation = { id: string; source: string; text: string };
+  let translations = new Map<string, CachedTranslation>();
+  let translatedDocumentId = '';
+  let translatingId = '';
+  let translationProgress = '';
+  let translationError = '';
   let hoveredLink = '';
   let imageFolderRevision = 0;
   let imagePermissionOwner = '';
@@ -195,8 +204,11 @@
   $: showSource = comparing || visibleMode === 'source';
   $: showPreview = comparing || visibleMode === 'preview';
   $: searchView = comparing ? 'preview' : visibleMode;
+  $: cachedTranslation = active ? translations.get(active.id) : undefined;
+  $: translated = cachedTranslation && active?.id === translatedDocumentId &&
+    active.draft.text === cachedTranslation.source ? cachedTranslation : undefined;
   $: preview = active && showPreview && kind !== 'plain'
-    ? previewDocument(kind, active.draft.text, previewPermissions.table, syntaxDefinitions) : null;
+    ? previewDocument(kind, translated?.text ?? active.draft.text, previewPermissions.table, syntaxDefinitions) : null;
   $: if (sessionReady) scheduleSession(documents, activeId, mode, previewEdit);
   $: rendered = preview?.html ? DOMPurify.sanitize(preview.html, { USE_PROFILES: { html: true } }) : '';
   $: showImageFolder = needsImageFolder(rendered, active?.id, imageFolderRevision);
@@ -819,6 +831,67 @@
     }
   }
 
+  function translationButton() {
+    if (!active || translatingId || (kind !== 'markdown' && kind !== 'plain') || previewEdit?.id === active.id) return;
+    translationError = '';
+    if (showPreview && translated) {
+      void showTranslatedPreview(active.id, false);
+    } else if (cachedTranslation?.source === active.draft.text) {
+      void showTranslatedPreview(active.id, true);
+    } else {
+      modal = { kind: 'translate', id: active.id };
+    }
+  }
+
+  async function showTranslatedPreview(id: string, enabled: boolean) {
+    if (active?.id !== id) return;
+    const oldView = comparing ? previewArticle : currentView();
+    const anchor = oldView && readDocumentPosition(oldView);
+    const offsets = Array.from(previewArticle?.querySelectorAll('.table-scroll') ?? [], (table) => table.scrollLeft);
+    stopPreviewScroll?.();
+    const generation = ++modeSwitch;
+    hoveredLink = '';
+    translatedDocumentId = enabled ? id : '';
+    mode = 'preview';
+    await tick();
+    const view = previewArticle;
+    if (!anchor || !view || active?.id !== id || generation !== modeSwitch) return;
+    const restore = () => {
+      if (active?.id !== id || previewArticle !== view || generation !== modeSwitch) return;
+      restoreDocumentPosition(view, anchor);
+      view.querySelectorAll('.table-scroll').forEach((table, i) => { table.scrollLeft = offsets[i] ?? 0; });
+    };
+    restore();
+    requestAnimationFrame(restore);
+  }
+
+  async function executeTranslation(id: string) {
+    if (active?.id !== id || translatingId) return;
+    const source = active.draft.text;
+    const plan = createTranslationPlan(source, kind === 'plain' ? 'text' : 'markdown');
+    translationError = '';
+    modal = null;
+    if (!plan.texts.length) {
+      translationError = '翻訳できる英語の本文が見つかりませんでした。';
+      return;
+    }
+    translatingId = id;
+    translationProgress = '翻訳モデルを確認中…';
+    try {
+      const result = await translateOffline(plan.texts, (stage) => { translationProgress = stage; });
+      const text = applyTranslationPlan(plan, result);
+      if (!documents.some((doc) => doc.id === id && doc.draft.text === source)) return;
+      translations = new Map(translations).set(id, { id, source, text });
+      if (active?.id === id) await showTranslatedPreview(id, true);
+    } catch (error) {
+      if (active?.id === id) translationError = error instanceof OfflineTranslationError
+        ? error.message : '端末内で翻訳できませんでした。時間をおいてもう一度お試しください。';
+    } finally {
+      translatingId = '';
+      translationProgress = '';
+    }
+  }
+
   async function copySource() {
     try {
       await navigator.clipboard.writeText(active?.draft.text ?? '');
@@ -851,6 +924,13 @@
     linkOrigins.delete(id);
     if (savedDocumentId === id) savedDocumentId = '';
     horizontalPositions.delete(id);
+    if (translations.has(id)) {
+      const remaining = new Map(translations);
+      remaining.delete(id);
+      translations = remaining;
+    }
+    if (translatedDocumentId === id) translatedDocumentId = '';
+    translationError = '';
     if (documents.length === 1 && searchOpen) closeSearch();
     documents = documents.filter((doc) => doc.id !== id);
     if (activeId === id) {
@@ -870,6 +950,7 @@
 
   function selectDocument(id: string) {
     hoveredLink = '';
+    translationError = '';
     activeId = id;
     restoreLinkPosition(id);
     if (previewEdit?.id === id) mode = 'preview';
@@ -962,7 +1043,18 @@
   function jumpToPreviewHeading(fragment: string) {
     if (!previewArticle) return;
     if (!fragment) { previewArticle.scrollTop = 0; return; }
-    const heading = headingForFragment(previewArticle, fragment);
+    let heading: HTMLElement | undefined;
+    if (translated && active) {
+      // Fragment URLs still name the original heading; map to the same source
+      // line in the translated preview, whose visible heading may have changed.
+      const original = document.createElement('template');
+      original.innerHTML = DOMPurify.sanitize(renderMarkdown(active.draft.text, syntaxDefinitions), { USE_PROFILES: { html: true } });
+      const originalHeading = headingForFragment(original.content, fragment);
+      heading = Array.from(previewArticle.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6'))
+        .find((element) => originalHeading?.dataset.sourceLine !== undefined &&
+          element.dataset.sourceLine === originalHeading.dataset.sourceLine);
+    }
+    heading ??= headingForFragment(previewArticle, fragment);
     if (!heading) { notice = 'リンク先の見出しが見つかりません。'; return; }
     heading.scrollIntoView({ block: 'start', inline: 'nearest' });
   }
@@ -1505,7 +1597,20 @@
         <button type="button" class="search-toggle" bind:this={searchButton} aria-label="文書内を検索" title="文書内を検索" aria-expanded={searchOpen} disabled={!active} onclick={() => searchOpen ? closeSearch() : openSearch()}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
         </button>
-        <button onclick={copySource}>原文をコピー</button>
+        <button type="button" class="toolbar-icon" aria-label="原文をコピー" title="原文をコピー" disabled={!active} onclick={copySource}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h1"/>
+          </svg>
+        </button>
+        <button type="button" class="toolbar-icon translation-toggle" aria-pressed={showPreview && !!translated} aria-label={showPreview && translated ? '原文のプレビューに戻る' : '文書を日本語に翻訳'}
+          title={showPreview && translated ? '原文のプレビューに戻る' : '文書を日本語に翻訳'}
+          disabled={!active || (kind !== 'markdown' && kind !== 'plain') || !!translatingId || previewEdit?.id === active.id} onclick={translationButton}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path class:current-language={!(showPreview && translated)} d="m2.5 12 3.4-8 3.4 8m-5.6-2.7h4.4"/>
+            <path class:current-language={showPreview && !!translated} d="M15.7 11.5h.1m-4.2 2.3h9.2m-2.2.2c-.7 3.4-3 5.7-6.7 7.3m1.7-5.7c1.6 2.7 3.7 4.3 7 5.7"/>
+            <path d="M12 5h7m-2.6-2.4L19 5l-2.6 2.4M10 18H4m2.4-2.4L4 18l2.4 2.4"/>
+          </svg>
+        </button>
         {#if comparing}
           <button type="button" class="compare-toggle" title="左右表示を終了" aria-label="左右表示を終了"
             onclick={() => setCompareViews(false)}>左右表示を終了</button>
@@ -1536,6 +1641,11 @@
     {/if}
     {#if storageFailed}<p class="notice" role="status">下書きを端末に保持できません。アプリを閉じる前に必要な内容を保存してください。</p>{/if}
     {#if notice}<p class="notice" role="status">{notice}</p>{/if}
+    {#if translationProgress && translatingId === active?.id}
+      <p class="notice" role="status">{translationProgress}</p>
+    {:else if translationError}
+      <p class="notice" role="status">{translationError}</p>
+    {/if}
     {#if active}
       <div class="document-panes" class:comparing
         use:syncSplitScroll={{ enabled: comparing, owner: active.id, source: sourceArticle, preview: previewArticle, leading: visibleMode }}>
@@ -1552,6 +1662,14 @@
       {#if showPreview}
         <div class="preview-pane">
         {#if comparing}<div class="pane-label" aria-hidden="true">Preview</div>{/if}
+        {#if translated}
+          <div class="translation-status" role="status">
+            日本語訳・端末内
+            {#if androidTauri()}
+              <img src={googleTranslationAttribution} width="160" height="23" alt="Powered by Google Translate" />
+            {/if}
+          </div>
+        {/if}
         <div class="preview-shell">
         {#if kind === 'markdown' && headingTrailEnabled && headingOwner === active.id && headingText}
           <div class="preview-heading-trail" aria-label="現在の見出し"
@@ -1569,8 +1687,8 @@
           use:previewLocalImages={{ owner: active.id, name: active.name, target: active.target, html: rendered, revision: imageFolderRevision }}
           use:trackHeadingTrail={{ enabled: kind === 'markdown' && headingTrailEnabled, depth: headingDepth, owner: active.id, rendered, report: reportHeading }}>
           {#if kind === 'plain'}
-            {#if previewPermissions.plain}<button class="plain-edit-button" data-yomu-plain type="button">本文を編集</button>{/if}
-            <pre class="plain-preview" data-yomu-plain={previewPermissions.plain ? '' : undefined}>{active.draft.text}</pre>
+            {#if previewPermissions.plain && !translated}<button class="plain-edit-button" data-yomu-plain type="button">本文を編集</button>{/if}
+            <pre class="plain-preview" data-yomu-plain={previewPermissions.plain && !translated ? '' : undefined}>{translated?.text ?? active.draft.text}</pre>
           {:else if preview?.error}
             <p role="status">{preview.message}</p>
           {:else if preview?.message}
@@ -1620,6 +1738,13 @@
       <div class="dialog-actions">
         <button type="button" onclick={() => (modal = null)}>キャンセル</button>
         <button type="button" onclick={() => modal && removeDocument(modal.id)}>破棄して閉じる</button>
+      </div>
+    {:else if modal.kind === 'translate'}
+      <h2 id="document-dialog-title">文書を日本語に翻訳</h2>
+      <p>英語の本文を端末内で翻訳します。必要な場合は最初に言語モデルをダウンロードします{import.meta.env.MODE === 'windows' ? '（約253 MB）' : ''}。本文は外部へ送らず、元ファイルも変更しません。</p>
+      <div class="dialog-actions">
+        <button type="button" onclick={() => (modal = null)}>キャンセル</button>
+        <button type="button" onclick={() => modal && executeTranslation(modal.id)}>{androidTauri() ? 'Google 翻訳で翻訳' : '翻訳する'}</button>
       </div>
     {:else if modal.kind === 'rename'}
       <h2 id="document-dialog-title">ファイル名を変更</h2>

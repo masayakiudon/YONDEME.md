@@ -270,6 +270,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				OTHER_LDFLAGS = ("$(inherited)", "-weak_framework", Translation, "-weak_framework", _Translation_SwiftUI, "-weak_framework", SwiftUI);
 				ARCHS = (
 					arm64,
 				);
@@ -357,6 +358,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				OTHER_LDFLAGS = ("$(inherited)", "-weak_framework", Translation, "-weak_framework", _Translation_SwiftUI, "-weak_framework", SwiftUI);
 				ARCHS = (
 					arm64,
 				);

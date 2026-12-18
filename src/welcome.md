@@ -6,6 +6,7 @@
 | --- | --- |
 | 文書を読む | **Preview** |
 | 原文を確認・編集する | **Source** |
+| 英語の文書を日本語で読む | ツールバーの「A／文」 |
 | 文書の中を探す | 虫眼鏡、または `Cmd/Ctrl + F` |
 | 表の幅や色を変える | 左ペインの歯車 |
 
@@ -27,6 +28,6 @@
 printf '%s\n' 'Hello, YONDEME.md!'
 ```
 
-[数式・図などのサンプルを見る](https://github.com/masayakiudon/Yomu-MarkdownViewer/blob/main/docs/markdown-preview.md)
+[数式・図などのサンプルを見る](https://github.com/masayakiudon/YONDEME.md/blob/main/docs/markdown-preview.md)
 
 [^footnote]: タッチ画面では、カードの外をタップすると閉じます。

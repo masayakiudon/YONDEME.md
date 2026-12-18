@@ -2,7 +2,9 @@
 
 ## インストール
 
-[GitHub Releases](https://github.com/masayakiudon/Yomu-MarkdownViewer/releases/latest) から対応するファイルを入手します。過去の配布物や一部のインストール先では旧称の「Yomu」が残ります。
+対応OSとストレージ容量は [インストールと動作環境](../README.md#インストールと動作環境) を参照してください。
+
+[GitHub Releases](https://github.com/masayakiudon/YONDEME.md/releases/latest) から対応するファイルを入手します。過去の配布物や一部のインストール先では旧称の「Yomu」が残ります。
 
 - **macOS**：Apple Silicon / Intel 共通 ZIP を展開します。Apple の公証は行っていません。
 - **Windows**：x64 の未署名インストーラーです。SmartScreen が警告することがあります。
@@ -20,6 +22,12 @@ UTF-8 の `.md` / `.markdown`、`.txt`、`.json`、`.csv`、`.tsv` を開けま�
 - TXT の本文と CSV / TSV の既存セルは、設定から Preview での編集を許可できます。初期状態はオフです。行や列の追加、Markdown・JSON の Preview 編集には対応していません。セル内の改行入力は CSV のみです。
 - Markdown の相対画像（PNG・JPEG・GIF・WebP）と相対リンクは元文書の場所を基準にします。リンク先の対応文書は別タブで開きます。Web 版では、対応ブラウザで元文書のフォルダへの読み取り許可が必要です。 Android 版では **画像の読み取りを許可** を押して、元の Markdown が入っているフォルダを選びます。キャンセルしても本文は開いたままです。
 - [脚注・注意枠・数式・図の書き方](markdown-preview.md) · [コード色分けの追加](syntax/README.md)
+
+## 端末内で翻訳
+
+原文コピーボタン（四角が二つ重なったアイコン）の右にある「A／文」アイコンで、Markdown またはテキストの英語を日本語に翻訳できます。訳文は Preview にだけ表示され、同じアイコンで原文に戻れます。コピーと保存は常に原文が対象です。コード・リンク先・数式は翻訳しません。
+
+初回のみ言語モデルの取得に通信が必要です。Android は Google ML Kit（Google 翻訳）、macOS 15／iPadOS 18 以降は Apple の翻訳、Windows アプリは初回に翻訳モデル（約253 MB）を取得します。Web/PWA はブラウザー内蔵の翻訳を使います。対応状況はブラウザー・端末によって異なります。文書をクラウドに送る代替動作はありません。
 
 ## 保存
 
